@@ -1,5 +1,32 @@
 /** Norderstedt: the map (camera, borders, data sources, life on it), its cities and its credits. Its areas: areas.ts. */
 import { DEM, OSM, defineRegion } from "../../pipeline/src/region.ts";
+import { STYLES, preset } from "../../pipeline/src/styles.ts";
+
+/**
+ * North German suburb: Stuttgart's detail, but red and brown clinker brick and white render instead of southern
+ * plaster, pitched tile roofs on homes OSM leaves untagged (townRoofs, as Brussels), and storeys of untagged
+ * buildings from the medians of Garstedt's tagged ones (OSM extract of December 2026: house ≤120 m² 2, detached 1,
+ * apartments 3, large blocks 5).
+ */
+const NORDERSTEDT = preset({
+  ...STYLES.stuttgart,
+  walls: {
+    // homes with pitched roofs: red and brown clinker, white and cream render, a little yellow brick
+    0: [
+      [0.62, 0.30, 0.24], [0.62, 0.30, 0.24], [0.55, 0.28, 0.23], [0.48, 0.27, 0.22], [0.70, 0.40, 0.31],
+      [0.95, 0.94, 0.91], [0.95, 0.94, 0.91], [0.90, 0.86, 0.78], [0.82, 0.70, 0.52],
+    ],
+    // flat-roofed homes and 1960s–80s blocks: white render, light brick, pale grey
+    1: [[0.94, 0.93, 0.90], [0.88, 0.84, 0.76], [0.66, 0.38, 0.30], [0.82, 0.82, 0.80], [0.90, 0.88, 0.84]],
+  },
+  townRoofs: { maxHeight: 14, maxArea: 450, slate: 0.15 },
+  osmLevels: {
+    house: [[120, 2], [Infinity, 1]], detached: [[Infinity, 1]], semidetached_house: [[Infinity, 2]],
+    terrace: [[Infinity, 2]], bungalow: [[Infinity, 1]], residential: [[120, 2], [350, 3], [Infinity, 4]],
+    apartments: [[600, 3], [Infinity, 5]], yes: [[40, 1], [200, 2], [600, 3], [Infinity, 4]],
+    other: [[700, 1], [1500, 2], [Infinity, 3]],
+  },
+});
 
 export default defineRegion({
   id: "norderstedt",
@@ -21,7 +48,7 @@ export default defineRegion({
     // Hamburg: Schleswig-Holstein's extract holds it; Hamburg's own streets south of the border need hamburg-latest
     osmExtract: "https://download.geofabrik.de/europe/germany/schleswig-holstein-latest.osm.pbf",
     look: "styled",
-    style: "stuttgart", // central-European preset: plaster, red/brown tile roofs, deciduous crowns
+    style: NORDERSTEDT,
     effects: { clouds: true },
     life: { vehicles: "detailed" },
   },
