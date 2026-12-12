@@ -61,6 +61,8 @@ export default defineRegion({
     osmExtract: "https://download.geofabrik.de/europe/germany/schleswig-holstein-latest.osm.pbf",
     // LoD2 buildings, DGM1 terrain and tree crowns (bDOM − DGM1) from LVermGeo SH (pipeline/src/sh.ts)
     sources: "sh",
+    // the city (OSM relation 422634, admin_level 8): only tiles inside it are fetched and rendered, the edge fades along it
+    outline: { relations: [422634] },
     look: "styled",
     style: NORDERSTEDT,
     effects: { clouds: true, layers: true },
