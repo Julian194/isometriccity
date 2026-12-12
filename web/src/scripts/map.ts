@@ -226,7 +226,16 @@ if (REGIONS[REGION]?.effects?.fly) import("./fly.ts").then(({ Fly: Biplane }) =>
 // data layers over the map (effects.layers; datalayers.ts): open-data points, export.ts exportLayers
 let dataLayers: DataLayers | null = null;
 if (REGIONS[REGION]?.effects?.layers && files.layers) Promise.all([import("./datalayers.ts"), json<ConstructorParameters<typeof DataLayers>[0]>(files.layers)])
-  .then(([{ DataLayers: D }, data]) => { dataLayers = new D(data, REGIONS[REGION].groundH, canvas); });
+  .then(async ([{ DataLayers: D, mapShape }, data]) => {
+    // the map's shape from a level of ≤ ~16 tiles (~2 m a pixel in a test patch): points past its edge aren't shown
+    let L = NZ;
+    while (L > world.min_zoom && Object.keys(mapIndex[L] ?? {}).length > 16) L--;
+    const tiles = Object.entries(mapIndex[L] ?? {}).map(([key, v]) => {
+      const [x, y] = key.split("_").map(Number);
+      return { x, y, url: `${BASE}/tiles/map/${L}/${x}/${y}.${EXT}?v=${v}` };
+    });
+    dataLayers = new D(data, REGIONS[REGION].groundH, canvas, await mapShape(tiles, TS * 2 ** (NZ - L)), REGIONS[REGION].origin);
+  });
 // going somewhere (the search): the plane lands, the mine comes up, the spot is marked a while
 let mark: { x: number; y: number; label: string; t: number } | null = null;
 function goTo(x: number, y: number, widthM?: number, label?: string) {
@@ -462,6 +471,8 @@ function frame(t: number) {
     trains.step(dt);
     trains.draw(ctx, toScreen, px, [0, 0, w, hgt]);
   }
+  const carLights = !!(traffic && above && px >= 0.14 && dataLayers?.night);
+  if (traffic) traffic.lights = carLights ? traffic.lights ?? [] : null; // the night view's head lights
   if (traffic && above && px >= 0.14) {
     traffic.step(dt);
     traffic.draw(ctx, toScreen, px, [0, 0, w, hgt]);
@@ -501,7 +512,7 @@ function frame(t: number) {
     else { fly.step(dt); fly.draw(ctx, toScreen); }
   }
   mine?.draw(ctx, toScreen, px, dpr, [0, 0, w, hgt]);
-  if (dataLayers && !mine?.underground) dataLayers.draw(ctx, toScreen, k / dpr, dpr, w, hgt);
+  if (dataLayers && !mine?.underground) dataLayers.draw(ctx, toScreen, k / dpr, dpr, w, hgt, carLights ? traffic!.lights : null);
   if (mark && !mine?.underground) drawMark(dpr, t);
   if (bordersOn && !edge) drawBorders(dpr);
   if (!document.body.classList.contains("video") && !mine?.underground) drawLabels(dpr, k / dpr, w, hgt); // not in clips (film.ts)

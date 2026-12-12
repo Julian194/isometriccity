@@ -117,6 +117,11 @@ export class Traffic {
   private tramGrid = new Map<string, Footprint[]>();
   /** canvas boxes of the vehicles drawn last ([x0, y0, x1, y1], shadows included): where the foreground goes over them */
   boxes: number[][] = [];
+  /**
+   * when set (the night view, datalayers.ts), each draw fills it with the moving vehicles' lights on the ground, in
+   * canvas px, 9 numbers each: front, the beam's far left and right, rear, alpha
+   */
+  lights: number[] | null = null;
   /** coach parks (life.coaches); the sun's shadow per metre of height, like the styled render's */
   private parks: Park[] = [];
   private shadow: [number, number];
@@ -643,6 +648,7 @@ export class Traffic {
     const proj = (p: Vec3): [number, number] =>
       toScreen(M[0][0] * p[0] + M[0][1] * p[1] + M[0][2] * p[2], M[1][0] * p[0] + M[1][1] * p[1] + M[1][2] * p[2]);
     const items: Array<{ v: Vehicle; c: Vec3; d: [number, number]; depth: number }> = [];
+    if (this.lights) this.lights.length = 0;
     for (const v of this.vehicles) {
       const way = this.ways[v.w], S = way.r.s;
       const at = (dist: number) => { // sample index at distance along the travel direction
@@ -686,6 +692,10 @@ export class Traffic {
       const [sx, sy] = proj(c);
       if (sx < vx0 - 40 || sy < vy0 - 40 || sx > vx1 + 40 || sy > vy1 + 40) continue;
       items.push({ v, c, d: [dx, dy], depth: c[0] * this.camFwd[0] + c[1] * this.camFwd[1] });
+      if (this.lights) { // beams 20 m ahead, 9 m wide at their end, on the road
+        const hl = v.len / 2, g = (a: number, b: number) => proj([c[0] + dx * a + dy * b, c[1] + dy * a - dx * b, c[2]]);
+        this.lights.push(...g(hl, 0), ...g(hl + 20, -4.5), ...g(hl + 20, 4.5), ...g(-hl, 0), v.alpha);
+      }
     }
     for (const park of this.parks) for (const { c, d, v } of park.parked) {
       const [sx, sy] = proj(c);
