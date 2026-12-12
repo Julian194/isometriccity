@@ -5,6 +5,7 @@
 export { default as brussels } from "./brussels/region.ts";
 export { default as israelCenter } from "./israel-center/region.ts";
 export { default as munich } from "./munich/region.ts";
+export { default as norderstedt } from "./norderstedt/region.ts";
 export { default as stuttgart } from "./stuttgart/region.ts";
 export { default as tbilisiNorth } from "./tbilisi-north/region.ts";
 export { default as wieliczka } from "./wieliczka/region.ts";
