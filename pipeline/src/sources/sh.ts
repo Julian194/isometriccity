@@ -7,7 +7,7 @@ import { defineSource } from "../source.ts";
 
 export default defineSource({
   id: "sh",
-  attribution: "© GeoBasis-DE/LVermGeo SH, dl-de/by-2-0 (LoD2, DGM1, bDOM, DOP20; verändert) · ALKIS: © GeoBasis-DE/LVermGeo SH/CC BY 4.0 · Bäume: Stadt Norderstedt, dl-de/zero-2-0",
+  attribution: "© GeoBasis-DE/LVermGeo SH, dl-de/by-2-0 (LoD2, DGM1, bDOM, DOP20; verändert) · ALKIS: © GeoBasis-DE/LVermGeo SH/CC BY 4.0 · Stadt Norderstedt (Bäume, Beleuchtung, Papierkörbe, Reetdächer), dl-de/by-2-0",
   lod2: true,
   survey: "sh",
   dgm: true,

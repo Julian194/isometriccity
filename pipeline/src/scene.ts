@@ -152,6 +152,8 @@ const ROOF_MATERIAL: Record<string, number[]> = {
   gravel: [0.86, 0.84, 0.79], tar_paper: [0.40, 0.40, 0.42], asphalt: [0.40, 0.40, 0.42], glass: [0.58, 0.68, 0.74],
   grass: [0.56, 0.68, 0.40], plants: [0.56, 0.68, 0.40], eternit: [0.56, 0.56, 0.55],
 };
+/** Reed thatch, weathered: the city's Reetdachgebäude (sh) */
+const THATCH = [0.55, 0.47, 0.34];
 /**
  * `tiles` = false: roof_tiles alone says nothing about the colour (Zagreb, where an import tagged half the city
  * with it); the renderer's own red and brown tile then varies per building.
@@ -555,6 +557,14 @@ if (LOD2) {
       const sh = await import("./sh.ts");
       ndom = (await sh.rasterSampler("ndom1", box)).px;
       await sh.colourRoofs(meshes as unknown as Parameters<typeof sh.colourRoofs>[0]);
+      // the city's thatched buildings (Reetdachgebäude): the LoD2 building each stands in gets a thatch roof
+      let thatched = 0;
+      for (const { lat, lon } of sh.cityPoints(sh.CITY_LAYERS.thatch, box)) {
+        const q = toUtm(lat, lon) as unknown as P2;
+        const b = (meshes as unknown as Array<{ xy: P2[][]; roofRgb?: number[] }>).find((m) => m.xy.some((r) => inside(q, r)));
+        if (b) { b.roofRgb = THATCH; thatched++; }
+      }
+      if (thatched) console.log(`  thatched roofs: ${thatched}`);
     }
   } else {
     // OSM outlines (fetch.ts osm-buildings.json): closed outer rings
@@ -1621,6 +1631,27 @@ if (STYLED && styleOf(region.style).playgrounds && existsSync(join(raw, "osm-pla
 const STYLE_PRESET = styleOf(region.style);
 if (STYLED && (STYLE_PRESET.streetLamps || STYLE_PRESET.roofsOnPosts || STYLE_PRESET.streetFurniture) && existsSync(join(raw, "osm-furniture.json"))) {
   const furniture = readJson(join(raw, "osm-furniture.json")), en = (lon: number, lat: number): P2 => { const e = toEnu(lon, lat); return [e[0], e[1]]; };
+  // sh: the city's street lights and litter bins (sh.ts cityPoints) where OSM maps none of the kind within 4 m
+  if (region.sources === "sh") {
+    const { CITY_LAYERS, cityPoints } = await import("./sh.ts"), m = 0.001, b = [bbox[0] - m, bbox[1] - m, bbox[2] + m, bbox[3] + m];
+    for (const [type, tags] of [[CITY_LAYERS.lamps, { highway: "street_lamp" }], [CITY_LAYERS.bins, { amenity: "waste_basket" }]] as const) {
+      const [k, v] = Object.entries(tags)[0], grid = new Map<string, P2[]>();
+      for (const el of furniture.elements) if (el.type === "node" && el.tags?.[k] === v) {
+        const q = en(el.lon, el.lat), key = `${Math.floor(q[0] / 10)}_${Math.floor(q[1] / 10)}`;
+        (grid.get(key) ?? grid.set(key, []).get(key)!).push(q);
+      }
+      let added = 0;
+      for (const { lat, lon } of cityPoints(type, b)) {
+        const q = en(lon, lat), [cx, cy] = [Math.floor(q[0] / 10), Math.floor(q[1] / 10)];
+        let near = false;
+        for (let i = -1; i <= 1 && !near; i++) for (let j = -1; j <= 1 && !near; j++) near = !!grid.get(`${cx + i}_${cy + j}`)?.some((o) => Math.hypot(o[0] - q[0], o[1] - q[1]) < 4);
+        if (near) continue;
+        furniture.elements.push({ type: "node", id: -1 - added, lat, lon, tags: { ...tags } });
+        added++;
+      }
+      console.log(`  city ${type}: ${added} added where OSM has none`);
+    }
+  }
   const cs = [[bbox[0], bbox[1]], [bbox[0], bbox[3]], [bbox[2], bbox[1]], [bbox[2], bbox[3]]].map(([la, lo]) => toEnu(lo, la));
   const ex = [Math.min(...cs.map((c) => c[0])) - 50, Math.min(...cs.map((c) => c[1])) - 50, Math.max(...cs.map((c) => c[0])) + 50, Math.max(...cs.map((c) => c[1])) + 50];
   const inBox = (p: P2) => p[0] >= ex[0] && p[0] <= ex[2] && p[1] >= ex[1] && p[1] <= ex[3];

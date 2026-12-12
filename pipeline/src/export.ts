@@ -749,8 +749,9 @@ const LAYERS: Array<{ id: string; title: string; icon: string; color: string; mi
 
 /**
  * The data layers (Region `effects`.layers; web/src/scripts/datalayers.ts): open-data points at their real place, a
- * pin each, from the region's OSM extract (FILTERS.layers) inside the areas, and in regions with the City of
- * Norderstedt's tree register (sources "sh") its trees with species and planting year.
+ * pin each, from the region's OSM extract (FILTERS.layers) inside the areas; in regions with sources "sh" also the City
+ * of Norderstedt's points (sh.ts cityPoints: its lamps, bins, containers, toilets, chargers, thatched buildings where
+ * OSM lacks them) and its tree register.
  * data/layers: { attribution, layers: { id: { title, icon, color, minZoom, points: [lat, lon, label, detail][] } } }.
  */
 async function exportLayers(areas: string[]) {
@@ -782,14 +783,31 @@ async function exportLayers(areas: string[]) {
   }
   let attribution = "© OpenStreetMap contributors";
   if (REGIONS[activeRegion()].sources === "sh") {
-    const { registerTrees } = await import("./sh.ts");
+    const { CITY_LAYERS: C, cityPoints, registerTrees } = await import("./sh.ts");
+    // the city's points (sh.ts cityPoints) into a layer, where it has none within 5 m (OSM mapped it too)
+    const add = (type: string, id: string, label: (p: Record<string, unknown>) => [string, string]) => {
+      const pts = out[id].points, near = (lat: number, lon: number) => pts.some((q) => Math.hypot((q[0] - lat) * 111_320, (q[1] - lon) * 66_000) < 5);
+      let n = 0;
+      for (const { lat, lon, p } of cityPoints(type, bbox)) {
+        if (!inAreas(lat, lon) || near(lat, lon)) continue;
+        pts.push([Math.round(lat * 1e6) / 1e6, Math.round(lon * 1e6) / 1e6, ...label(p)]);
+        n++;
+      }
+      return n;
+    };
+    const at = (p: Record<string, unknown>) => String(p.anschrift ?? "");
+    const city = add(C.lamps, "lamps", () => ["Street lamp", "Stadt Norderstedt"]) + add(C.bins, "bins", (p) => ["Litter bin", String(p.lage ?? "")])
+      + add(C.dogBags, "public", () => ["Dog-bag dispenser", ""]) + add(C.glass, "public", (p) => ["Bottle bank", at(p)])
+      + add(C.clothes, "public", (p) => ["Clothes bank", at(p)]) + add(C.toilets, "public", (p) => [String(p.bezeich ?? "Toilets"), at(p)])
+      + add(C.charging, "public", (p) => ["Charging station", [p.bezeich, at(p)].filter(Boolean).join(" · ")])
+      + add(C.thatch, "public", (p) => ["Thatched building", at(p)]);
     const trees = registerTrees(bbox).filter((t) => inAreas(t.lat, t.lon));
-    if (trees.length) {
-      out.trees = { title: "Trees (city register)", icon: "🌳", color: "#15803d", minZoom: 0.5, points: trees.map((t) => [
-        Math.round(t.lat * 1e6) / 1e6, Math.round(t.lon * 1e6) / 1e6, t.tags["species:de"] || "Baum",
-        [t.tags.height && `${t.tags.height} m tall`, t.tags.diameter_crown && `crown ${t.tags.diameter_crown} m`, t.tags.start_date && `planted ${t.tags.start_date}`].filter(Boolean).join(" · ")]) };
-      attribution += " · Trees: Stadt Norderstedt, dl-de/zero-2-0";
-    }
+    if (trees.length) out.trees = { title: "Trees (city register)", icon: "🌳", color: "#15803d", minZoom: 0.5, points: trees.map((t) => [
+      Math.round(t.lat * 1e6) / 1e6, Math.round(t.lon * 1e6) / 1e6, t.tags["species:de"] || "Baum",
+      [t.tags.denotation === "natural_monument" && "natural monument", t.tags.operator_type === "private" && "private tree",
+        t.tags.height && `${t.tags.height} m tall`, t.tags.diameter_crown && `crown ${t.tags.diameter_crown} m`,
+        t.tags.circumference && `trunk ${t.tags.circumference} m round`, t.tags.start_date && `planted ${t.tags.start_date}`].filter(Boolean).join(" · ")]) };
+    if (city || trees.length) attribution += " · Stadt Norderstedt, dl-de/by-2-0";
   }
   for (const id of Object.keys(out)) if (!out[id].points.length) delete out[id];
   writeData("layers", JSON.stringify({ attribution, layers: out }));

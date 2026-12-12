@@ -12,7 +12,10 @@ export async function fetchSource({ area }: FetchCtx) {
   await sh.download("dgm1", [s - g, w - g, n + g, e + g]);
   await sh.download("bdom", [s - m, w - m, n + m, e + m]);
   await sh.downloadOrtho([s - m, w - m, n + m, e + m]); // each roof's colour (scene.ts)
-  await sh.downloadTrees(); // the city's tree register: species and size per tree (scene.ts)
+  // the city's point layers (tree register, street lights, bins, containers, thatched roofs …: scene.ts, export.ts);
+  // the register of 2021 where the 2026 one can't be had
+  for (const type of Object.values(sh.CITY_LAYERS)) await sh.downloadCity(type);
+  await sh.downloadTrees();
 }
 
 // house gardens (preset gardens): the ALKIS property lines

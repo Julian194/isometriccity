@@ -210,22 +210,91 @@ const GERMAN: Array<[RegExp, string]> = [
 ];
 const genusOf = (name: string) => { const s = name.toLowerCase(); return GERMAN.find(([re]) => re.test(s))?.[1]; };
 
-/** The register's trees in a bbox [s, w, n, e], as OSM-like tags (genus, height, diameter_crown: greenery.ts osmTreeCrown). */
+/**
+ * The register's trees in a bbox [s, w, n, e], as OSM-like tags (genus, height, diameter_crown: greenery.ts
+ * osmTreeCrown): the city's live register (cityPoints "gru:gruen_baum", 2026) where it was downloaded, else the CSV of 2021.
+ */
 export function registerTrees([s, w, n, e]: number[]): Array<{ lon: number; lat: number; tags: Record<string, string> }> {
-  if (!existsSync(TREES)) throw new Error("run: npm run fetch (Norderstedt tree register missing)");
   const out: Array<{ lon: number; lat: number; tags: Record<string, string> }> = [];
+  const tree = (lat: number, lon: number, name: string, h: number, d: number, more: Record<string, string> = {}) => {
+    const tags: Record<string, string> = { natural: "tree", ...more }, g = genusOf(name);
+    if (g) tags.genus = g;
+    if (name) tags["species:de"] = name; // the register's name (export.ts data layers)
+    if (h > 2) tags.height = String(h);
+    if (d > 1) tags.diameter_crown = String(d);
+    out.push({ lon, lat, tags });
+  };
+  if (existsSync(cityFile("gru:gruen_baum"))) {
+    for (const { lat, lon, p } of cityPoints("gru:gruen_baum", [s, w, n, e])) {
+      const more: Record<string, string> = {};
+      if (p.typ === "Naturdenkmal") more.denotation = "natural_monument";
+      if (p.typ === "Privater Baum") more.operator_type = "private";
+      if (Number(p.stammum) > 0) more.circumference = String(Number(p.stammum) / 100);
+      tree(lat, lon, String(p.art_de ?? ""), Number(p.hoehem), Number(p.kronenm), more);
+    }
+    return out;
+  }
+  if (!existsSync(TREES)) throw new Error("run: npm run fetch (Norderstedt tree register missing)");
   for (const line of readFileSync(TREES, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/).slice(1)) {
     const f = line.split(";");
     if (f.length < 9) continue;
     const [lat, lon] = fromUtm(Number(f[7]), Number(f[8]));
-    if (!(lat >= s && lat <= n && lon >= w && lon <= e)) continue;
-    const tags: Record<string, string> = { natural: "tree" }, g = genusOf(f[1]), h = Number(f[5]), d = Number(f[4]);
-    if (g) tags.genus = g;
-    if (f[1]) tags["species:de"] = f[1]; // the register's name (export.ts data layers)
-    if (/^\d{4}$/.test(f[2])) tags.start_date = f[2]; // planting year
-    if (h > 2) tags.height = String(h);
-    if (d > 1) tags.diameter_crown = String(d);
-    out.push({ lon, lat, tags });
+    if (lat >= s && lat <= n && lon >= w && lon <= e) tree(lat, lon, f[1], Number(f[5]), Number(f[4]), /^\d{4}$/.test(f[2]) ? { start_date: f[2] } : {});
+  }
+  return out;
+}
+
+// ---- the City of Norderstedt's geoserver (Stadt Norderstedt, Datenlizenz Deutschland – Namensnennung 2.0) -----------
+/**
+ * Point layers of the city's WFS (geoservice.norderstedt.de, EPSG:25832), each kept whole in
+ * data/raw/sh/city/<ns>_<layer>.json with `from`: where it came from. The server doesn't answer from outside the city's
+ * network (December 2026); its GeoJSON downloads saved by the Internet Archive (web.archive.org, July 2026, the street
+ * lights October 2025) stand in, the snapshot nearest today.
+ */
+export const CITY_LAYERS = {
+  trees: "gru:gruen_baum", lamps: "vkr:beleuchtung", bins: "eso:papierkorb", dogBags: "eso:hundebeutel",
+  glass: "pub:glascontainer", clothes: "pub:altkleidercontainer", thatch: "pub:Reetdach", toilets: "pub:WC",
+  charging: "pub:eLadestation",
+} as const;
+const CITY = "https://geoservice.norderstedt.de/geoserver";
+const cityFile = (type: string) => join(DIR, "city", `${type.replace(":", "_")}.json`);
+
+/** Download a layer of the city's WFS (live, else its newest archived copy); skips one already there, never throws. */
+export async function downloadCity(type: string) {
+  const file = cityFile(type);
+  if (existsSync(file)) return;
+  const url = `${CITY}/${type.split(":")[0]}/ows?service=WFS&version=1.0.0&request=GetFeature&typeName=${type}&outputFormat=application/json`;
+  const today = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+  const archive = `https://web.archive.org/web/${today}id_/${url}`;
+  for (const [src, timeout] of [[url, 20_000], [archive, 120_000], [archive, 120_000], [archive, 120_000]] as const) {
+    try {
+      const r = await fetch(src, { headers: UA, signal: AbortSignal.timeout(timeout) });
+      if (r.status === 429) { await new Promise((res) => setTimeout(res, 60_000)); throw new Error("HTTP 429, rate limited"); } // the archive's limit: wait a minute
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const j = await r.json();
+      if (!Array.isArray(j.features)) throw new Error("no features");
+      const from = src === url ? "live" : `web.archive.org ${/\/web\/(\d{8})/.exec(r.url)?.[1] ?? "?"}`;
+      mkdirSync(join(DIR, "city"), { recursive: true });
+      writeFileSync(`${file}.tmp`, JSON.stringify({ from, features: j.features }));
+      renameSync(`${file}.tmp`, file);
+      console.log(`  sh city ${type}: ${j.features.length} (${from})`);
+      return;
+    } catch (err) {
+      console.log(`  sh city ${type}: ${src === url ? "live server" : "archive"} not available (${(err as Error).message})`);
+    }
+  }
+}
+
+/** A downloaded city layer's points in a bbox [s, w, n, e], with their properties ([] when it isn't there). */
+export function cityPoints(type: string, [s, w, n, e]: number[]): Array<{ lat: number; lon: number; p: Record<string, unknown> }> {
+  const file = cityFile(type);
+  if (!existsSync(file)) return [];
+  const out: Array<{ lat: number; lon: number; p: Record<string, unknown> }> = [];
+  for (const f of JSON.parse(readFileSync(file, "utf8")).features) {
+    const c = f.geometry?.type === "Point" ? f.geometry.coordinates : f.geometry?.type === "MultiPoint" ? f.geometry.coordinates[0] : null;
+    if (!c) continue;
+    const [lat, lon] = fromUtm(c[0], c[1]);
+    if (lat >= s && lat <= n && lon >= w && lon <= e) out.push({ lat, lon, p: f.properties ?? {} });
   }
   return out;
 }
