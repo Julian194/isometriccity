@@ -13,6 +13,7 @@ import type { Fly } from "./fly.ts";
 import type { Clouds } from "./clouds.ts";
 import type { EdgeClouds } from "./edgeclouds.ts";
 import type { SearchItem } from "./search.ts";
+import type { DataLayers } from "./datalayers.ts";
 import { CAMERA, ecefToEnu, llhToEcef, llhToPixel, useRegion } from "../../../pipeline/src/camera.ts";
 import { CITIES, REGIONS, citySite } from "../../../pipeline/src/places.ts";
 declare const __TILES_ORIGIN__: string; // TILES_ORIGIN from .env, injected by astro.config.mjs
@@ -222,6 +223,10 @@ if (REGIONS[REGION]?.effects?.fly) import("./fly.ts").then(({ Fly: Biplane }) =>
   }, document.getElementById("map")!);
   Object.assign(window as object, { __fly: fly });
 });
+// data layers over the map (?layers, experimental; datalayers.ts): open-data points from data/layers.json
+let dataLayers: DataLayers | null = null;
+if (new URLSearchParams(location.search).has("layers")) Promise.all([import("./datalayers.ts"), json<ConstructorParameters<typeof DataLayers>[0]>("layers.json")])
+  .then(([{ DataLayers: D }, data]) => { dataLayers = new D(data, REGIONS[REGION].groundH, canvas); });
 // going somewhere (the search): the plane lands, the mine comes up, the spot is marked a while
 let mark: { x: number; y: number; label: string; t: number } | null = null;
 function goTo(x: number, y: number, widthM?: number, label?: string) {
@@ -496,6 +501,7 @@ function frame(t: number) {
     else { fly.step(dt); fly.draw(ctx, toScreen); }
   }
   mine?.draw(ctx, toScreen, px, dpr, [0, 0, w, hgt]);
+  if (dataLayers && !mine?.underground) dataLayers.draw(ctx, toScreen, k / dpr, dpr, w, hgt);
   if (mark && !mine?.underground) drawMark(dpr, t);
   if (bordersOn && !edge) drawBorders(dpr);
   if (!document.body.classList.contains("video") && !mine?.underground) drawLabels(dpr, k / dpr, w, hgt); // not in clips (film.ts)
