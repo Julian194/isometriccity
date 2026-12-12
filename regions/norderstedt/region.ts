@@ -20,6 +20,14 @@ const NORDERSTEDT = preset({
     1: [[0.94, 0.93, 0.90], [0.88, 0.84, 0.76], [0.66, 0.38, 0.30], [0.82, 0.82, 0.80], [0.90, 0.88, 0.84]],
   },
   townRoofs: { maxHeight: 14, maxArea: 450, slate: 0.15 },
+  // what OSM maps in these streets beyond Stuttgart's set: carports, fences and walls, stops, benches and bins; the
+  // register's and the surface model's broadleaf trees on trunks, with species shapes; sun shadows (Wieliczka's)
+  roofsOnPosts: true,
+  barriers: true,
+  streetFurniture: true,
+  richTrees: true,
+  trunks: true,
+  castShadow: [0.60, 0.64, 0.80],
   osmLevels: {
     house: [[120, 2], [Infinity, 1]], detached: [[Infinity, 1]], semidetached_house: [[Infinity, 2]],
     terrace: [[Infinity, 2]], bungalow: [[Infinity, 1]], residential: [[120, 2], [350, 3], [Infinity, 4]],
