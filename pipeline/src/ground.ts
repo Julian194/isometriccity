@@ -165,6 +165,8 @@ function inRing([x, y]: P2, r: P2[]) {
 /** Preset `parkedCars`: the stall lines of the parking lots (parking.ts; the cars: scene.ts). */
 const PARKED = STYLED && styleOf(region.style).parkedCars;
 const SITES = STYLED && styleOf(region.style).constructionSites;
+/** Preset `overgrownSites`: brownfields and greenfields grown over (OSM surface) as rough grass. */
+const OVERGROWN = STYLED && styleOf(region.style).overgrownSites;
 /** Preset `playgrounds`: rubber safety pads and sandpits of the playgrounds (playgrounds.ts). */
 const PLAYGROUNDS = STYLED && styleOf(region.style).playgrounds;
 /** Preset `bridgeDetail`: bridge decks carried on to their abutments (below). */
@@ -360,6 +362,7 @@ function areaKind(t: Record<string, string>): string | null {
   if (STYLED && ["vineyard", "allotments", "orchard"].includes(lu)) return lu; // the Kessel's slopes: own colours and rows
   if (["farmland", "orchard", "allotments", "plant_nursery", "greenhouse_horticulture", "vineyard"].includes(lu)) return "farm";
   if (SITES && lu === "construction") return "construction"; // preset constructionSites
+  if (OVERGROWN && (lu === "brownfield" || lu === "greenfield") && /grass|trees|wood/.test(t.surface ?? "")) return "scrub"; // preset overgrownSites
   if (["construction", "brownfield", "greenfield", "landfill"].includes(lu)) return "dirt";
   if (am === "parking") return "parking";
   if (t["area:highway"] || t.place === "square" || (t.highway === "pedestrian" && t.area === "yes")

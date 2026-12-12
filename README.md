@@ -600,6 +600,7 @@ a field: `fetch` (fetches only what is missing, such as `osm-power.json`), then 
 | `insetWindows` | windows set into the wall | | on | – | – | – | on |
 | `wholeWindows` | no windows cut by roofs | | on | – | – | – | on |
 | `constructionSites` | sites with machines and cranes | | on | – | – | – | on |
+| `overgrownSites` | brownfields and greenfields OSM tags as grown over (surface grass, trees, wood) as rough grass | | – | – | – | – | – |
 | `pitchMarkings` | football pitches, tennis courts, running-track lanes | | on | – | – | – | on |
 | `graves` | rows of graves in cemeteries | | on | – | – | – | on |
 | `greenhouses` | glasshouses (Venlo ridges, panes) and foil tunnels; OSM ones LoD2 lacks built too | LoD2 (ALKIS 2740/2741), `osm-greenhouses.json` | on | – | – | – | – |

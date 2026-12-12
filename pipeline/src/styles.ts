@@ -107,6 +107,9 @@ export interface StylePreset {
    *  material yards and slabs being poured from AI sprite sheets (construction-sprites*.png), tower cranes beside the
    *  slabs (page/renderer.ts). Brownfields and the rest of "dirt" keep the plain fill. */
   constructionSites: boolean;
+  /** Brownfields and greenfields OSM says are grown over (surface grass, trees or wood: a cleared site left to
+   *  itself) as rough grass (ground "scrub") instead of bare earth; false: every one is dirt. */
+  overgrownSites: boolean;
   /** Football pitches (OSM leisure=pitch, sport=soccer) marked out (page/ground.ts): touchlines, halfway line, centre
    *  circle, penalty and goal areas, spots, arcs and goals, scaled to the pitch, over mowing stripes. */
   pitchMarkings: boolean;
@@ -223,6 +226,7 @@ const OFF: StylePreset = {
   insetWindows: false,
   wholeWindows: false,
   constructionSites: false,
+  overgrownSites: false,
   pitchMarkings: false,
   greenhouses: false,
   concreteYards: false,

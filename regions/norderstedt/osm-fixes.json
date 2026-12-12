@@ -1,0 +1,11 @@
+{
+  "about": "Local OSM fixes for the Norderstedt region, applied after every fetch (pipeline/src/osmfix.ts). Each one checked against an open orthophoto; send them upstream to openstreetmap.org and drop them here once OSM has them.",
+  "fixes": [
+    {
+      "where": "Fenced cleared site around 53.6864, 9.9845, north-east of U Garstedt",
+      "evidence": "LVermGeo SH DOP20 (dl-de/by-2-0): fenced, no buildings or earthworks; dormant grass with a few bare patches, scattered trees and bushes, a hedge on the east side. OSM's own note: no building activity as of 2022-12-01",
+      "el": "way/808537072",
+      "tags": { "surface": "grass" }
+    }
+  ]
+}

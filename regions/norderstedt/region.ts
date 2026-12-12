@@ -28,6 +28,8 @@ const NORDERSTEDT = preset({
   richTrees: true,
   trunks: true,
   castShadow: [0.60, 0.64, 0.80],
+  // cleared sites left to grass (Garstedt has several, mapped with surface=grass or trees)
+  overgrownSites: true,
   osmLevels: {
     house: [[120, 2], [Infinity, 1]], detached: [[Infinity, 1]], semidetached_house: [[Infinity, 2]],
     terrace: [[Infinity, 2]], bungalow: [[Infinity, 1]], residential: [[120, 2], [350, 3], [Infinity, 4]],
