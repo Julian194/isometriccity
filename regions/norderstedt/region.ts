@@ -1,5 +1,5 @@
 /** Norderstedt: the map (camera, borders, data sources, life on it), its cities and its credits. Its areas: areas.ts. */
-import { DEM, OSM, defineRegion } from "../../pipeline/src/region.ts";
+import { OSM, defineRegion } from "../../pipeline/src/region.ts";
 import { STYLES, preset } from "../../pipeline/src/styles.ts";
 
 /**
@@ -40,13 +40,15 @@ export default defineRegion({
     municipalities: ["Norderstedt"],
     credits: [
       "Map data © OpenStreetMap contributors",
-      "Terrain: Copernicus DEM © DLR, Airbus DS",
+      "© GeoBasis-DE/LVermGeo SH, dl-de/by-2-0 (LoD2, DGM1, bDOM)",
     ],
     geoidM: 39.5, // EGM2008 around Hamburg
     groundH: 69, // ~30 m a.s.l. + geoid
     // OSM read with osmium-tool from the Geofabrik extract (osmlocal.ts) instead of Overpass. Norderstedt borders
     // Hamburg: Schleswig-Holstein's extract holds it; Hamburg's own streets south of the border need hamburg-latest
     osmExtract: "https://download.geofabrik.de/europe/germany/schleswig-holstein-latest.osm.pbf",
+    // LoD2 buildings, DGM1 terrain and tree crowns (bDOM − DGM1) from LVermGeo SH (pipeline/src/sh.ts)
+    sources: "sh",
     look: "styled",
     style: NORDERSTEDT,
     effects: { clouds: true },
@@ -58,7 +60,12 @@ export default defineRegion({
   site: {
     painted: false,
     madeBy: { slug: "julian-kaiser", name: "Julian Kaiser" },
-    sources: [OSM, DEM],
-    credits: [], // OSM and Copernicus only (for now: Schleswig-Holstein LoD2 next)
+    sources: [
+      OSM,
+      { text: "© GeoBasis-DE/LVermGeo SH, dl-de/by-2-0 (verändert)", href: "https://geodaten.schleswig-holstein.de/gaialight-sh/_apps/dladownload/" },
+    ],
+    credits: [
+      `© <a href="https://geodaten.schleswig-holstein.de/gaialight-sh/_apps/dladownload/">GeoBasis-DE/LVermGeo SH</a>, <a href="https://www.govdata.de/dl-de/by-2-0">dl-de/by-2-0</a> (LoD2, DGM1, bDOM; verändert)`,
+    ],
   },
 });

@@ -538,6 +538,7 @@ if (LOD2) {
     process.stdout.write("\n");
     if (posts) console.log(`  lod2: ${posts} pylon posts left to the OSM pylons (preset powerLines)`);
     if (region.sources === "lgl") ndom = (await rasterSampler("ndom1", box)).px;
+    if (region.sources === "sh") ndom = (await (await import("./sh.ts")).rasterSampler("ndom1", box)).px; // bDOM − DGM1
   } else {
     // OSM outlines (fetch.ts osm-buildings.json): closed outer rings
     const outlines: OsmOutline[] = [], file = join(raw, "osm-buildings.json");
@@ -693,7 +694,7 @@ if (LOD2) {
     }
     console.log(`  bushes and hedges: ${shrubs.length}`);
   }
-  console.log(`  ${region.sources === "lgl" ? "ndom1" : region.sources === "bayern" ? "einzelbäume" : "nmpt − nmt"} tree crowns: ${cs.length - masked - bridged - bare - edges - poles} (${masked} dropped on rail land / building sites, ${bridged} on bridges or water${foliage ? `, ${bare} with no foliage on the orthophoto` : ""}${edges ? `, ${edges} tall-building edges` : ""}${poles ? `, ${poles} masts on the roadway` : ""})`);
+  console.log(`  ${region.sources === "lgl" ? "ndom1" : region.sources === "sh" ? "bdom − dgm1" : region.sources === "bayern" ? "einzelbäume" : "nmpt − nmt"} tree crowns: ${cs.length - masked - bridged - bare - edges - poles} (${masked} dropped on rail land / building sites, ${bridged} on bridges or water${foliage ? `, ${bare} with no foliage on the orthophoto` : ""}${edges ? `, ${edges} tall-building edges` : ""}${poles ? `, ${poles} masts on the roadway` : ""})`);
 }
 
 // 1c. ZG3D LoD2 buildings. Their heights are surveyed but the terrain is Copernicus (30 m): each building is
