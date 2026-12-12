@@ -692,9 +692,9 @@ export class Traffic {
       const [sx, sy] = proj(c);
       if (sx < vx0 - 40 || sy < vy0 - 40 || sx > vx1 + 40 || sy > vy1 + 40) continue;
       items.push({ v, c, d: [dx, dy], depth: c[0] * this.camFwd[0] + c[1] * this.camFwd[1] });
-      if (this.lights) { // beams 20 m ahead, 9 m wide at their end, on the road
+      if (this.lights) { // beams 11 m ahead, 4 m wide at their end, on the road
         const hl = v.len / 2, g = (a: number, b: number) => proj([c[0] + dx * a + dy * b, c[1] + dy * a - dx * b, c[2]]);
-        this.lights.push(...g(hl, 0), ...g(hl + 20, -4.5), ...g(hl + 20, 4.5), ...g(-hl, 0), v.alpha);
+        this.lights.push(...g(hl, 0), ...g(hl + 11, -2), ...g(hl + 11, 2), ...g(-hl, 0), v.alpha);
       }
     }
     for (const park of this.parks) for (const { c, d, v } of park.parked) {

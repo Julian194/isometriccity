@@ -170,11 +170,11 @@ export class DataLayers {
         const [fx, fy, lx, ly, rx, ry, bx, by, a] = cars.slice(j, j + 9), mx = (lx + rx) / 2, my = (ly + ry) / 2;
         if (Math.max(fx, mx) < -50 || Math.min(fx, mx) > w + 50 || Math.max(fy, my) < -50 || Math.min(fy, my) > h + 50) continue;
         const g = ctx.createLinearGradient(fx, fy, mx, my);
-        g.addColorStop(0, `rgba(255, 246, 214, ${0.5 * on * a})`); g.addColorStop(1, "rgba(255, 240, 200, 0)");
+        g.addColorStop(0, `rgba(255, 246, 214, ${0.22 * on * a})`); g.addColorStop(1, "rgba(255, 240, 200, 0)");
         ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(lx, ly); ctx.lineTo(rx, ry); ctx.closePath(); ctx.fill();
-        const t = ctx.createRadialGradient(bx, by, 0, bx, by, 1.6 * m);
-        t.addColorStop(0, `rgba(255, 40, 30, ${0.55 * on * a})`); t.addColorStop(1, "rgba(255, 40, 30, 0)");
-        ctx.fillStyle = t; ctx.beginPath(); ctx.arc(bx, by, 1.6 * m, 0, 2 * Math.PI); ctx.fill();
+        const t = ctx.createRadialGradient(bx, by, 0, bx, by, 0.9 * m);
+        t.addColorStop(0, `rgba(255, 40, 30, ${0.35 * on * a})`); t.addColorStop(1, "rgba(255, 40, 30, 0)");
+        ctx.fillStyle = t; ctx.beginPath(); ctx.arc(bx, by, 0.9 * m, 0, 2 * Math.PI); ctx.fill();
       }
       ctx.restore();
     }
