@@ -21,3 +21,6 @@ web/public/regions/
 *.log
 .DS_Store
 .idea/
+
+# Amp orb portals (written per orb)
+.amp/portals/

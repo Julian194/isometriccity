@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Orb setup: what the pipeline and the site need (README "Quick start"). Idempotent, non-interactive.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+step() { printf '\n== %s (%ss)\n' "$1" "$SECONDS"; }
+
+step "system packages"
+# osmium-tool: OSM from the Geofabrik extracts (osmlocal.ts); gifsicle: the GitHub GIF; unzip, ffmpeg: downloads, clips
+missing=()
+for p in osmium-tool gifsicle unzip ffmpeg; do
+  dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "install ok installed" || missing+=("$p")
+done
+if ((${#missing[@]})); then
+  sudo apt-get update -qq
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "${missing[@]}"
+fi
+
+step "chromium"
+# The renderer and the test scripts launch /usr/bin/chromium (paths.ts, CHROME_PATH unset). The orb's Chrome for
+# Testing (agent-browser) serves; a real chromium package, if one is ever installed, wins.
+if [ ! -e /usr/bin/chromium ] || [ -L /usr/bin/chromium ]; then
+  chrome=$(ls -d "$HOME"/.agent-browser/browsers/chrome-*/chrome 2>/dev/null | sort -V | tail -1 || true)
+  if [ -n "$chrome" ]; then
+    sudo ln -sfn "$chrome" /usr/bin/chromium
+  else
+    sudo apt-get update -qq
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends chromium
+  fi
+fi
+/usr/bin/chromium --version
+
+step "npm install"
+npm install --no-audit --no-fund --loglevel=error
+
+step "done"
