@@ -29,6 +29,26 @@ export class DataLayers {
       + `<div style="color:#9ca3af;font-size:11px;margin-top:4px;max-width:200px">${data.attribution}</div>`;
     panel.addEventListener("change", (e) => { const t = e.target as HTMLInputElement; if (t.checked) this.on.add(t.dataset.id!); else this.on.delete(t.dataset.id!); });
     document.getElementById("map")!.appendChild(panel);
+    // a button to fold the panel away (folded by default on phones), remembered in this browser
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.title = toggle.ariaLabel = "Ebenen (L)";
+    toggle.textContent = "☰ Ebenen";
+    toggle.style.cssText = "position:absolute;left:12px;top:12px;z-index:22;border:0;border-radius:10px;padding:8px 12px;font:600 14px system-ui,sans-serif;background:rgba(255,255,255,.94);color:#1f2937;box-shadow:0 2px 10px rgba(0,0,0,.2);cursor:pointer;touch-action:manipulation";
+    document.getElementById("map")!.appendChild(toggle);
+    const saved = localStorage.getItem("datalayers-open");
+    let open = saved ? saved === "1" : window.innerWidth > 700;
+    const apply = () => {
+      panel.style.display = open ? "block" : "none";
+      panel.style.top = "56px";
+      toggle.textContent = open ? "✕ Ebenen" : "☰ Ebenen";
+      localStorage.setItem("datalayers-open", open ? "1" : "0");
+    };
+    toggle.addEventListener("click", (e) => { e.stopPropagation(); open = !open; apply(); });
+    window.addEventListener("keydown", (e) => { if (e.key.toLowerCase() === "l" && !(e.target as HTMLElement)?.closest?.("input, textarea")) { open = !open; apply(); } });
+    apply();
+    // bigger touch targets on phones
+    if (window.matchMedia("(pointer: coarse)").matches) for (const l of panel.querySelectorAll("label")) (l as HTMLElement).style.padding = "7px 0";
     // the card
     this.card = document.createElement("div");
     this.card.style.cssText = "position:absolute;z-index:21;display:none;background:#fff;border-radius:8px;padding:8px 10px;font:13px system-ui,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.25);max-width:260px;color:#1f2937;pointer-events:none";
@@ -60,7 +80,7 @@ export class DataLayers {
   }
   private click(e: MouseEvent) {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-    const hit = this.hits.reduce<{ d: number; h: Hit | null }>((b, h) => { const d = Math.hypot(h.x - x, h.y - y); return d < b.d ? { d, h } : b; }, { d: 16, h: null }).h;
+    const hit = this.hits.reduce<{ d: number; h: Hit | null }>((b, h) => { const d = Math.hypot(h.x - x, h.y - y); return d < b.d ? { d, h } : b; }, { d: window.matchMedia("(pointer: coarse)").matches ? 28 : 16, h: null }).h;
     if (!hit) { this.card.style.display = "none"; return; }
     this.card.innerHTML = `<div style="font-weight:600">${hit.layer.icon} ${hit.p[2]}</div>${hit.p[3] ? `<div style="color:#4b5563;margin-top:2px">${hit.p[3]}</div>` : ""}<div style="color:#9ca3af;font-size:11px;margin-top:4px">${hit.layer.title}</div>`;
     this.card.style.left = `${x + 12}px`; this.card.style.top = `${y - 10}px`; this.card.style.display = "block";
