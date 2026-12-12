@@ -32,7 +32,7 @@ interface World {
   layers: { photo: number; art: number };
   attributions: string[];
   /** content-hashed data files (absent in data exported before them: then the legacy names) */
-  files?: { "tiles-map"?: string; "tiles-photo"?: string; "tiles-fg"?: string; "tiles-height"?: string; borders?: string; labels?: string; roads?: string; trains?: string; cranes?: string; airport?: string; mine?: string; search?: string };
+  files?: { "tiles-map"?: string; "tiles-photo"?: string; "tiles-fg"?: string; "tiles-height"?: string; borders?: string; labels?: string; roads?: string; trains?: string; cranes?: string; airport?: string; mine?: string; search?: string; layers?: string };
   format?: string;
 }
 type Index = Record<number, Record<string, string>>; // zoom → "x_y" → content hash
@@ -223,9 +223,9 @@ if (REGIONS[REGION]?.effects?.fly) import("./fly.ts").then(({ Fly: Biplane }) =>
   }, document.getElementById("map")!);
   Object.assign(window as object, { __fly: fly });
 });
-// data layers over the map (?layers, experimental; datalayers.ts): open-data points from data/layers.json
+// data layers over the map (effects.layers; datalayers.ts): open-data points, export.ts exportLayers
 let dataLayers: DataLayers | null = null;
-if (new URLSearchParams(location.search).has("layers")) Promise.all([import("./datalayers.ts"), json<ConstructorParameters<typeof DataLayers>[0]>("layers.json")])
+if (REGIONS[REGION]?.effects?.layers && files.layers) Promise.all([import("./datalayers.ts"), json<ConstructorParameters<typeof DataLayers>[0]>(files.layers)])
   .then(([{ DataLayers: D }, data]) => { dataLayers = new D(data, REGIONS[REGION].groundH, canvas); });
 // going somewhere (the search): the plane lands, the mine comes up, the spot is marked a while
 let mark: { x: number; y: number; label: string; t: number } | null = null;

@@ -221,6 +221,8 @@ export function registerTrees([s, w, n, e]: number[]): Array<{ lon: number; lat:
     if (!(lat >= s && lat <= n && lon >= w && lon <= e)) continue;
     const tags: Record<string, string> = { natural: "tree" }, g = genusOf(f[1]), h = Number(f[5]), d = Number(f[4]);
     if (g) tags.genus = g;
+    if (f[1]) tags["species:de"] = f[1]; // the register's name (export.ts data layers)
+    if (/^\d{4}$/.test(f[2])) tags.start_date = f[2]; // planting year
     if (h > 2) tags.height = String(h);
     if (d > 1) tags.diameter_crown = String(d);
     out.push({ lon, lat, tags });

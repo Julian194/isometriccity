@@ -1,13 +1,15 @@
 /**
- * Data layers over the map (opt-in with `?layers`): points of open data (street lamps, benches, bus stops, shops,
- * bin collection days …) drawn at their real place, a panel to switch them, a card on click. The layers come from a
- * JSON file { attribution, layers: { id: { title, icon, color, minZoom, points: [lat, lon, label, detail][] } } }
- * served at /regions/<region>/data/layers.json (dev: data/web/…). Experimental, not part of a region.
+ * Data layers over the map (Region effects.layers): points of open data (bus stops, shops, businesses, street lamps,
+ * benches …) drawn at their real place, a panel to switch them (L), a card on click. export.ts exportLayers writes
+ * them: { attribution, layers: { id: { title, icon, color, minZoom, points: [lat, lon, label, detail][] } } }.
+ * `?layers=bus,shops` picks the layers shown first.
  */
 import { llhToPixel } from "../../../pipeline/src/camera.ts";
 
 interface Layer { title: string; icon: string; color: string; minZoom: number; points: Array<[number, number, string, string]> }
 type ToScreen = (x: number, y: number) => [number, number];
+/** OSM names and opening hours go into the panel and the card as text */
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 type Hit = { x: number; y: number; layer: Layer; p: [number, number, string, string] };
 
 export class DataLayers {
@@ -18,22 +20,22 @@ export class DataLayers {
   constructor(private data: { attribution: string; layers: Record<string, Layer> }, groundH: number, canvas: HTMLCanvasElement) {
     for (const [id, l] of Object.entries(data.layers)) {
       this.px[id] = l.points.map(([lat, lon, a, b]) => { const [x, y] = llhToPixel(lat, lon, groundH); return [x, y, a, b]; });
-      if ((new URLSearchParams(location.search).get("layers") || "home,bus").split(",").includes(id)) this.on.add(id);
+      if ((new URLSearchParams(location.search).get("layers") || "bus,shops,food").split(",").includes(id)) this.on.add(id);
     }
     // the switches
     const panel = document.createElement("div");
     panel.id = "datalayers";
     panel.style.cssText = "position:absolute;left:12px;top:12px;z-index:20;background:rgba(255,255,255,.94);border-radius:10px;padding:8px 10px;font:13px system-ui,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.2);color:#1f2937";
-    panel.innerHTML = `<div style="font-weight:600;margin-bottom:4px">Ebenen</div>` + Object.entries(data.layers).map(([id, l]) =>
-      `<label style="display:flex;gap:6px;align-items:center;cursor:pointer;padding:2px 0"><input type="checkbox" data-id="${id}" ${this.on.has(id) ? "checked" : ""}>${l.icon} ${l.title} <span style="color:#9ca3af">${l.points.length}</span></label>`).join("")
-      + `<div style="color:#9ca3af;font-size:11px;margin-top:4px;max-width:200px">${data.attribution}</div>`;
+    panel.innerHTML = `<div style="font-weight:600;margin-bottom:4px">Layers</div>` + Object.entries(data.layers).map(([id, l]) =>
+      `<label style="display:flex;gap:6px;align-items:center;cursor:pointer;padding:2px 0"><input type="checkbox" data-id="${id}" ${this.on.has(id) ? "checked" : ""}>${l.icon} ${esc(l.title)} <span style="color:#9ca3af">${l.points.length}</span></label>`).join("")
+      + `<div style="color:#9ca3af;font-size:11px;margin-top:4px;max-width:200px">${esc(data.attribution)}</div>`;
     panel.addEventListener("change", (e) => { const t = e.target as HTMLInputElement; if (t.checked) this.on.add(t.dataset.id!); else this.on.delete(t.dataset.id!); });
     document.getElementById("map")!.appendChild(panel);
     // a button to fold the panel away (folded by default on phones), remembered in this browser
     const toggle = document.createElement("button");
     toggle.type = "button";
-    toggle.title = toggle.ariaLabel = "Ebenen (L)";
-    toggle.textContent = "☰ Ebenen";
+    toggle.title = toggle.ariaLabel = "Layers (L)";
+    toggle.textContent = "☰ Layers";
     toggle.style.cssText = "position:absolute;left:12px;top:12px;z-index:22;border:0;border-radius:10px;padding:8px 12px;font:600 14px system-ui,sans-serif;background:rgba(255,255,255,.94);color:#1f2937;box-shadow:0 2px 10px rgba(0,0,0,.2);cursor:pointer;touch-action:manipulation";
     document.getElementById("map")!.appendChild(toggle);
     const saved = localStorage.getItem("datalayers-open");
@@ -41,7 +43,7 @@ export class DataLayers {
     const apply = () => {
       panel.style.display = open ? "block" : "none";
       panel.style.top = "56px";
-      toggle.textContent = open ? "✕ Ebenen" : "☰ Ebenen";
+      toggle.textContent = open ? "✕ Layers" : "☰ Layers";
       localStorage.setItem("datalayers-open", open ? "1" : "0");
     };
     toggle.addEventListener("click", (e) => { e.stopPropagation(); open = !open; apply(); });
@@ -82,7 +84,7 @@ export class DataLayers {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     const hit = this.hits.reduce<{ d: number; h: Hit | null }>((b, h) => { const d = Math.hypot(h.x - x, h.y - y); return d < b.d ? { d, h } : b; }, { d: window.matchMedia("(pointer: coarse)").matches ? 28 : 16, h: null }).h;
     if (!hit) { this.card.style.display = "none"; return; }
-    this.card.innerHTML = `<div style="font-weight:600">${hit.layer.icon} ${hit.p[2]}</div>${hit.p[3] ? `<div style="color:#4b5563;margin-top:2px">${hit.p[3]}</div>` : ""}<div style="color:#9ca3af;font-size:11px;margin-top:4px">${hit.layer.title}</div>`;
+    this.card.innerHTML = `<div style="font-weight:600">${hit.layer.icon} ${esc(hit.p[2])}</div>${hit.p[3] ? `<div style="color:#4b5563;margin-top:2px">${esc(hit.p[3])}</div>` : ""}<div style="color:#9ca3af;font-size:11px;margin-top:4px">${esc(hit.layer.title)}</div>`;
     this.card.style.left = `${x + 12}px`; this.card.style.top = `${y - 10}px`; this.card.style.display = "block";
   }
 }

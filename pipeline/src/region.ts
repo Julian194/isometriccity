@@ -79,9 +79,11 @@ export interface Region {
    * Viewer effects (web/src/scripts): fly, a biplane to fly over the map (fly.ts; a button and F take off and
    * land); clouds, their shadows drifting over the map (clouds.ts); search, a box finding streets and places by
    * name (search.ts; export.ts writes the index); edgeClouds, the map lying in a sea of cloud instead of fading into
-   * the dark page, on by default where set (edgeclouds.ts; the cloud button, C or `?edgeclouds` switch them on any region).
+   * the dark page, on by default where set (edgeclouds.ts; the cloud button, C or `?edgeclouds` switch them on any region);
+   * layers, open-data points over the map (bus stops, shops, businesses, lamps, benches…) in a panel of switches
+   * (datalayers.ts; export.ts exportLayers writes them from the region's osmExtract).
    */
-  effects?: { fly?: boolean; clouds?: boolean; search?: boolean; edgeClouds?: boolean };
+  effects?: { fly?: boolean; clouds?: boolean; search?: boolean; edgeClouds?: boolean; layers?: boolean };
   /** AVIF encoder for the region's tiles (export.ts; default quality 50, effort 4). Changing it re-encodes and
    *  re-uploads every tile of the region. */
   avif?: { quality: number; effort: number };

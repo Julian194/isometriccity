@@ -731,6 +731,71 @@ async function exportSearch(areas: string[], heights: Heights, [bx0, by0, bx1, b
   console.log(`  search: ${items.filter((i) => i[1] === 0).length} streets, ${items.filter((i) => i[1] > 0).length} places`);
 }
 
+/** A data layer (Region `effects`.layers): which OSM objects it holds, how its pins look, from which zoom it shows. */
+const LAYERS: Array<{ id: string; title: string; icon: string; color: string; minZoom: number; match: (t: Record<string, string>) => string | undefined }> = [
+  { id: "bus", title: "Bus stops", icon: "🚌", color: "#2563eb", minZoom: 0.15, match: (t) => (t.highway === "bus_stop" ? "bus stop" : undefined) },
+  { id: "shops", title: "Shops", icon: "🛍", color: "#db2777", minZoom: 0.2, match: (t) => t.shop && `${t.shop} shop` },
+  { id: "food", title: "Food & drink", icon: "☕", color: "#ea580c", minZoom: 0.2, match: (t) => (/^(restaurant|cafe|fast_food|bar|pub|ice_cream|biergarten)$/.test(t.amenity ?? "") ? t.amenity : undefined) },
+  { id: "sport", title: "Sport & fitness", icon: "🏋", color: "#16a34a", minZoom: 0.2, match: (t) => (/^(fitness_centre|sports_centre|sports_hall|swimming_pool|fitness_station|ice_rink)$/.test(t.leisure ?? "") ? t.leisure : t.amenity === "dojo" ? "dojo" : undefined) },
+  { id: "health", title: "Health", icon: "⚕", color: "#dc2626", minZoom: 0.2, match: (t) => (/^(pharmacy|doctors|dentist|clinic|hospital|veterinary)$/.test(t.amenity ?? "") ? t.amenity : t.healthcare) },
+  { id: "business", title: "Businesses & offices", icon: "💼", color: "#7c3aed", minZoom: 0.3, match: (t) => (t.office ? `${t.office} office` : t.craft ? t.craft : /^(bank|post_office)$/.test(t.amenity ?? "") ? t.amenity : undefined) },
+  { id: "education", title: "Schools & childcare", icon: "🎒", color: "#ca8a04", minZoom: 0.2, match: (t) => (/^(kindergarten|childcare|school|library|music_school|college)$/.test(t.amenity ?? "") ? t.amenity : undefined) },
+  { id: "public", title: "Public services", icon: "🏛", color: "#0891b2", minZoom: 0.3, match: (t) => (/^(toilets|drinking_water|recycling|charging_station|bicycle_rental|parcel_locker|post_box|atm|townhall|police|fire_station|community_centre|place_of_worship)$/.test(t.amenity ?? "") ? (t.amenity === "recycling" && t["recycling:glass_bottles"] === "yes" ? "bottle bank" : t.amenity) : t.emergency === "defibrillator" ? "defibrillator" : undefined) },
+  { id: "play", title: "Playgrounds", icon: "🛝", color: "#f59e0b", minZoom: 0.2, match: (t) => (t.leisure === "playground" ? "playground" : undefined) },
+  { id: "lamps", title: "Street lamps", icon: "💡", color: "#eab308", minZoom: 0.35, match: (t) => (t.highway === "street_lamp" ? "street lamp" : undefined) },
+  { id: "benches", title: "Benches", icon: "🪑", color: "#8b5a2b", minZoom: 0.5, match: (t) => (t.amenity === "bench" ? (t.backrest === "yes" ? "bench with backrest" : "bench") : undefined) },
+  { id: "bins", title: "Litter bins", icon: "🗑", color: "#4b5563", minZoom: 0.5, match: (t) => (t.amenity === "waste_basket" ? "litter bin" : undefined) },
+];
+
+/**
+ * The data layers (Region `effects`.layers; web/src/scripts/datalayers.ts): open-data points at their real place, a
+ * pin each, from the region's OSM extract (FILTERS.layers) inside the areas, and in regions with the City of
+ * Norderstedt's tree register (sources "sh") its trees with species and planting year.
+ * data/layers: { attribution, layers: { id: { title, icon, color, minZoom, points: [lat, lon, label, detail][] } } }.
+ */
+async function exportLayers(areas: string[]) {
+  const extract = REGIONS[activeRegion()].osmExtract;
+  if (!extract) throw new Error("effects.layers needs the region's osmExtract");
+  const boxes = areas.map((a) => AREAS[a].bbox);
+  const bbox = [Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1])), Math.max(...boxes.map((b) => b[2])), Math.max(...boxes.map((b) => b[3]))];
+  const inAreas = (lat: number, lon: number) => boxes.some(([s, w, n, e]) => lat >= s && lat <= n && lon >= w && lon <= e);
+  // cached for the areas' joint bbox, as the search index's
+  const cache = join(RAW, `layers-${activeRegion()}.json`), key = bbox.join(",");
+  let osm = existsSync(cache) ? readJson(cache) : null;
+  if (osm?.bbox !== key) writeFileSync(cache, JSON.stringify(osm = { bbox: key, ...(await localOsm(extract, bbox, FILTERS.layers)) }));
+  const out: Record<string, { title: string; icon: string; color: string; minZoom: number; points: Array<[number, number, string, string]> }> = {};
+  for (const l of LAYERS) out[l.id] = { title: l.title, icon: l.icon, color: l.color, minZoom: l.minZoom, points: [] };
+  const words = (s: string) => s.replace(/_/g, " ").replace(/;/g, ", ");
+  for (const el of osm.elements as Array<{ type: string; lat?: number; lon?: number; tags: Record<string, string>; geometry?: Array<{ lat: number; lon: number }>; members?: Array<{ geometry?: Array<{ lat: number; lon: number }> }> }>) {
+    const g = el.type === "node" ? [{ lat: el.lat!, lon: el.lon! }] : el.geometry ?? (el.members ?? []).flatMap((m) => m.geometry ?? []);
+    if (!g.length) continue;
+    const lat = g.reduce((s, q) => s + q.lat, 0) / g.length, lon = g.reduce((s, q) => s + q.lon, 0) / g.length;
+    if (!inAreas(lat, lon)) continue;
+    for (const l of LAYERS) {
+      const kind = l.match(el.tags);
+      if (!kind) continue;
+      const t = el.tags, what = words(kind);
+      const detail = [t.name ? what : "", l.id === "bus" ? t.route_ref : "", t.opening_hours, t["addr:street"] && `${t["addr:street"]} ${t["addr:housenumber"] ?? ""}`.trim()].filter(Boolean).join(" · ");
+      out[l.id].points.push([Math.round(lat * 1e6) / 1e6, Math.round(lon * 1e6) / 1e6, t.name ?? what[0].toUpperCase() + what.slice(1), detail]);
+      break;
+    }
+  }
+  let attribution = "© OpenStreetMap contributors";
+  if (REGIONS[activeRegion()].sources === "sh") {
+    const { registerTrees } = await import("./sh.ts");
+    const trees = registerTrees(bbox).filter((t) => inAreas(t.lat, t.lon));
+    if (trees.length) {
+      out.trees = { title: "Trees (city register)", icon: "🌳", color: "#15803d", minZoom: 0.5, points: trees.map((t) => [
+        Math.round(t.lat * 1e6) / 1e6, Math.round(t.lon * 1e6) / 1e6, t.tags["species:de"] || "Baum",
+        [t.tags.height && `${t.tags.height} m tall`, t.tags.diameter_crown && `crown ${t.tags.diameter_crown} m`, t.tags.start_date && `planted ${t.tags.start_date}`].filter(Boolean).join(" · ")]) };
+      attribution += " · Trees: Stadt Norderstedt, dl-de/zero-2-0";
+    }
+  }
+  for (const id of Object.keys(out)) if (!out[id].points.length) delete out[id];
+  writeData("layers", JSON.stringify({ attribution, layers: out }));
+  console.log(`  layers: ${Object.entries(out).map(([id, l]) => `${id} ${l.points.length}`).join(", ")}`);
+}
+
 /**
  * The renderer's height pass for the web, in regions with a biplane (Region `effects`.fly): fly.ts lays the plane's
  * shadow over roofs, walls and crowns with it. Per render tile its surface heights as rendered (256² px, 4 art px
@@ -1642,6 +1707,7 @@ async function main() {
   lap("borders");
   const effects = REGIONS[activeRegion()].effects ?? {};
   if (effects.search) await exportSearch(areas, heights, [x0, y0, x1, y1]);
+  if (effects.layers) await exportLayers(areas);
   await exportAirport(heights);
   lap("search, airport");
   const previews = await exportPreviews();
@@ -1660,7 +1726,7 @@ async function main() {
     airport: REGIONS[activeRegion()].airport ?? null, areas: areas.map((a) => ({ id: a, title: AREAS[a]?.title })),
     layers: { photo: photo.size, art: art.size }, attributions: [...attributions],
     format: FORMAT,
-    files: { "tiles-map": dataFile("tiles-map"), "tiles-photo": dataFile("tiles-photo"), "tiles-fg": dataFile("tiles-fg"), borders: dataFile("borders"), labels: dataFile("labels"), roads: dataFile("roads"), trains: dataFile("trains"), cranes: dataFile("cranes"), airport: dataFile("airport"), ...(mineLevels.length || (PARTIAL && dataFile("mine")) ? { mine: dataFile("mine") } : {}), ...(REGIONS[activeRegion()].effects?.fly ? { "tiles-height": dataFile("tiles-height") } : {}), ...(effects.search ? { search: dataFile("search") } : {}) },
+    files: { "tiles-map": dataFile("tiles-map"), "tiles-photo": dataFile("tiles-photo"), "tiles-fg": dataFile("tiles-fg"), borders: dataFile("borders"), labels: dataFile("labels"), roads: dataFile("roads"), trains: dataFile("trains"), cranes: dataFile("cranes"), airport: dataFile("airport"), ...(mineLevels.length || (PARTIAL && dataFile("mine")) ? { mine: dataFile("mine") } : {}), ...(REGIONS[activeRegion()].effects?.fly ? { "tiles-height": dataFile("tiles-height") } : {}), ...(effects.search ? { search: dataFile("search") } : {}), ...(effects.layers ? { layers: dataFile("layers") } : {}) },
     previews,
   }, null, 2);
   if (state.data["world.json"] !== hash(world)) {

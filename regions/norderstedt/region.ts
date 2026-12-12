@@ -63,7 +63,7 @@ export default defineRegion({
     sources: "sh",
     look: "styled",
     style: NORDERSTEDT,
-    effects: { clouds: true },
+    effects: { clouds: true, layers: true },
     life: { vehicles: "detailed" },
   },
   cities: {
