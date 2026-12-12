@@ -40,7 +40,8 @@ export default defineRegion({
     municipalities: ["Norderstedt"],
     credits: [
       "Map data © OpenStreetMap contributors",
-      "© GeoBasis-DE/LVermGeo SH, dl-de/by-2-0 (LoD2, DGM1, bDOM)",
+      "© GeoBasis-DE/LVermGeo SH, dl-de/by-2-0 (LoD2, DGM1, bDOM, DOP20)",
+      "ALKIS: © GeoBasis-DE/LVermGeo SH/CC BY 4.0",
     ],
     geoidM: 39.5, // EGM2008 around Hamburg
     groundH: 69, // ~30 m a.s.l. + geoid
@@ -65,7 +66,8 @@ export default defineRegion({
       { text: "© GeoBasis-DE/LVermGeo SH, dl-de/by-2-0 (verändert)", href: "https://geodaten.schleswig-holstein.de/gaialight-sh/_apps/dladownload/" },
     ],
     credits: [
-      `© <a href="https://geodaten.schleswig-holstein.de/gaialight-sh/_apps/dladownload/">GeoBasis-DE/LVermGeo SH</a>, <a href="https://www.govdata.de/dl-de/by-2-0">dl-de/by-2-0</a> (LoD2, DGM1, bDOM; verändert)`,
+      `© <a href="https://geodaten.schleswig-holstein.de/gaialight-sh/_apps/dladownload/">GeoBasis-DE/LVermGeo SH</a>, <a href="https://www.govdata.de/dl-de/by-2-0">dl-de/by-2-0</a> (LoD2, DGM1, bDOM, DOP20; verändert)`,
+      `ALKIS: © <a href="https://www.schleswig-holstein.de/DE/landesregierung/ministerien-behoerden/LVERMGEOSH/">GeoBasis-DE/LVermGeo SH</a>/<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> (verändert)`,
     ],
   },
 });

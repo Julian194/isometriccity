@@ -177,3 +177,141 @@ export function* lod2Files(bbox: number[]): Generator<{ name: string; xml: strin
 }
 
 export { fromUtm, toUtm };
+
+// ---- ALKIS parcels: the property lines the gardens follow (preset gardens, ground.ts → gardens.ts) ----------------
+/** The ALKIS-vereinfacht WFS of LVermGeo SH (CC BY 4.0, "© GeoBasis-DE/LVermGeo SH/CC BY 4.0"; no owner data):
+ *  a municipality's parcels in one GML document by its AGS (stored query GetFlstByGemeinde). */
+const ALKIS = "https://dienste.gdi-sh.de/WFS_SH_ALKIS_vereinf_OpenGBD";
+
+/** The municipality's parcels (kept gzipped in data/raw/sh/alkis/<ags>.gml.gz), those touching a bbox [s, w, n, e]
+ *  written to data/raw/<area>/alkis-parcels.json in alkis.ts's shape: { parcels: Array<[id, area m², ring lon/lat…]> }. */
+export async function fetchParcels(file: string, ags: string, [s, w, n, e]: number[]) {
+  if (existsSync(file)) return;
+  const gml = join(DIR, "alkis", `${ags}.gml.gz`);
+  if (!existsSync(gml)) {
+    mkdirSync(join(DIR, "alkis"), { recursive: true });
+    const q = new URLSearchParams({ service: "WFS", version: "2.0.0", request: "GetFeature", StoredQuery_ID: "GetFlstByGemeinde", gemeindeschluessel: ags });
+    writeFileSync(gml, gzipSync(await get(`${ALKIS}?${q}`)));
+  }
+  const xml = gunzipSync(readFileSync(gml)).toString("utf8"), parcels: Array<[string, number, number[]]> = [];
+  for (const m of xml.matchAll(/<Flurstueck gml:id="([^"]+)">([\s\S]*?)<\/Flurstueck>/g)) {
+    const area = Number(/<flaeche>([\d.]+)</.exec(m[2])?.[1] ?? 0);
+    // the largest outer ring (a parcel in several parts, rare)
+    const rings = [...m[2].matchAll(/<gml:exterior>[\s\S]*?<gml:posList>([^<]+)<\/gml:posList>/g)].map((r) => r[1].trim().split(/\s+/).map(Number));
+    const ring = rings.sort((a, b) => b.length - a.length)[0];
+    if (!ring || ring.length < 8) continue;
+    const ll: number[] = [];
+    let inBox = false;
+    for (let i = 0; i < ring.length; i += 2) {
+      const [la, lo] = fromUtm(ring[i], ring[i + 1]);
+      if (la >= s && la <= n && lo >= w && lo <= e) inBox = true;
+      ll.push(Math.round(lo * 1e7) / 1e7, Math.round(la * 1e7) / 1e7);
+    }
+    if (inBox) parcels.push([m[1], area, ll]);
+  }
+  writeFileSync(file, JSON.stringify({ parcels }));
+  console.log(`  sh alkis: ${parcels.length} parcels`);
+}
+
+// ---- orthophoto (DOP20): each roof's real colour --------------------------------------------------------------
+/** DOP20 WMS of LVermGeo SH (dl-de/by-2-0): RGB, 0.2 m; fetched as 1 km chunks at 0.25 m (4000 px, under its 5000). */
+const DOP = "https://dienste.gdi-sh.de/WMS_SH_DOP20col_OpenGBD";
+const DOP_M = 0.25, DOP_PX = 1000 / DOP_M;
+const dopFile = (e: number, n: number) => join(DIR, "dop", `${e}_${n}.jpg`);
+
+/** Download the orthophoto's 1 km chunks covering a bbox (skips ones already there). */
+export async function downloadOrtho(bbox: number[]) {
+  mkdirSync(join(DIR, "dop"), { recursive: true });
+  for (const [e, n] of tiles(bbox)) {
+    if (existsSync(dopFile(e, n))) continue;
+    const q = new URLSearchParams({
+      SERVICE: "WMS", VERSION: "1.1.1", REQUEST: "GetMap", LAYERS: "sh_dop20_rgb", STYLES: "", SRS: "EPSG:25832",
+      BBOX: `${e * 1000},${n * 1000},${(e + 1) * 1000},${(n + 1) * 1000}`, WIDTH: String(DOP_PX), HEIGHT: String(DOP_PX), FORMAT: "image/jpeg",
+    });
+    const buf = await get(`${DOP}?${q}`);
+    if (buf[0] !== 0xff) { console.log(`  sh dop ${e}_${n}: not an image (${buf.subarray(0, 80).toString()})`); continue; }
+    writeFileSync(dopFile(e, n), buf);
+    console.log(`  sh dop ${e}_${n}`);
+  }
+}
+
+/** Orthophoto pixels by UTM32 point, 1 km chunks decoded on demand (a few kept at a time). */
+class Ortho {
+  chunks = new Map<string, Buffer | null>();
+  async ensure(pts: Array<[number, number]>) {
+    for (const key of new Set(pts.map(([x, y]) => `${Math.floor(x / 1000)}_${Math.floor(y / 1000)}`))) {
+      if (this.chunks.has(key)) continue;
+      const [e, n] = key.split("_").map(Number), f = dopFile(e, n);
+      this.chunks.set(key, existsSync(f) ? await sharp(f).removeAlpha().raw().toBuffer() : null);
+      if (this.chunks.size > 6) this.chunks.delete(this.chunks.keys().next().value!);
+    }
+  }
+  at(x: number, y: number): [number, number, number] | null {
+    const e = Math.floor(x / 1000), n = Math.floor(y / 1000), d = this.chunks.get(`${e}_${n}`);
+    if (!d) return null;
+    const i = (Math.floor(((n + 1) * 1000 - y) / DOP_M) * DOP_PX + Math.floor((x - e * 1000) / DOP_M)) * 3;
+    return i >= 0 && i + 2 < d.length ? [d[i] / 255, d[i + 1] / 255, d[i + 2] / 255] : null;
+  }
+}
+
+/** Roof colours of the house style, one per roofing a photo can tell apart (as gugik.ts; north German roofs are
+ *  mostly red and dark-brown tile, anthracite concrete tile and grey membranes). */
+const ROOFS: Record<string, number[]> = {
+  red: [0.72, 0.33, 0.24], orange: [0.82, 0.50, 0.30], brown: [0.56, 0.34, 0.25], darkBrown: [0.40, 0.27, 0.22],
+  graphite: [0.30, 0.31, 0.34], grey: [0.55, 0.56, 0.58], lightGrey: [0.77, 0.77, 0.76], copper: [0.45, 0.70, 0.60],
+};
+function roofing([h, s, l]: [number, number, number]): string {
+  if (s < 0.12 || l < 0.18) return l < 0.32 ? "graphite" : l < 0.58 ? "grey" : "lightGrey";
+  if (h >= 80 && h <= 200) return "copper";
+  if (h > 200 && h < 330) return l < 0.35 ? "graphite" : "grey";
+  if (l < 0.30) return "darkBrown";
+  if (s < 0.28) return "brown";
+  return h > 20 && h < 50 && l > 0.45 ? "orange" : "red";
+}
+function rgbToHsl([r, g, b]: number[]): [number, number, number] {
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  if (!d) return [0, 0, l];
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, s, l];
+}
+function inRing([x, y]: [number, number], r: Array<[number, number]>) {
+  let c = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [xi, yi] = r[i], [xj, yj] = r[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+
+/**
+ * Each LoD2 roof's colour from the orthophoto (as gugik.ts roofColour): the median of the photo's pixels in the
+ * middle of its largest footprint (shrunk to 60 %: the photo leans tall roofs off their footprint), without foliage
+ * and deep shadow, tells the roofing; that roofing's palette colour with a quarter of the photo's own. Sets roofRgb.
+ */
+export async function colourRoofs(buildings: Array<{ xy: Array<Array<[number, number]>>; roofRgb?: number[] }>) {
+  const ortho = new Ortho(), key = (b: { xy: Array<Array<[number, number]>> }) => b.xy[0]?.[0] ? `${Math.floor(b.xy[0][0][0] / 1000)}_${Math.floor(b.xy[0][0][1] / 1000)}` : "";
+  let coloured = 0;
+  for (const b of [...buildings].sort((a, c) => key(a).localeCompare(key(c)))) {
+    if (!b.xy.length) continue;
+    await ortho.ensure(b.xy.flat());
+    const ring = b.xy.reduce((a, c) => (c.length > a.length ? c : a));
+    const cx = ring.reduce((s, p) => s + p[0], 0) / ring.length, cy = ring.reduce((s, p) => s + p[1], 0) / ring.length;
+    const r = ring.map(([x, y]) => [cx + (x - cx) * 0.6, cy + (y - cy) * 0.6] as [number, number]);
+    const xs = r.map((p) => p[0]), ys = r.map((p) => p[1]), px: number[][] = [];
+    for (let x = Math.min(...xs); x <= Math.max(...xs); x += DOP_M) for (let y = Math.min(...ys); y <= Math.max(...ys); y += DOP_M) {
+      if (!inRing([x, y], r)) continue;
+      const v = ortho.at(x, y);
+      if (!v) continue;
+      const [R, G, B] = v, lum = 0.299 * R + 0.587 * G + 0.114 * B;
+      if (lum < 0.12 || (G > R + 0.03 && G > B + 0.03)) continue; // shadow, foliage over the roof
+      px.push(v);
+    }
+    if (px.length < 12) continue;
+    const med = [0, 1, 2].map((k) => px.map((p) => p[k]).sort((a, c) => a - c)[px.length >> 1]);
+    const base = ROOFS[roofing(rgbToHsl(med))];
+    b.roofRgb = base.map((v, k) => Math.round((v * 0.75 + med[k] * 0.25) * 100) / 100);
+    coloured++;
+  }
+  console.log(`  sh orthophoto roof colours: ${coloured}/${buildings.length}`);
+}

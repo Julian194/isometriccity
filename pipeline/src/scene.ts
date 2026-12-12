@@ -538,7 +538,11 @@ if (LOD2) {
     process.stdout.write("\n");
     if (posts) console.log(`  lod2: ${posts} pylon posts left to the OSM pylons (preset powerLines)`);
     if (region.sources === "lgl") ndom = (await rasterSampler("ndom1", box)).px;
-    if (region.sources === "sh") ndom = (await (await import("./sh.ts")).rasterSampler("ndom1", box)).px; // bDOM − DGM1
+    if (region.sources === "sh") { // bDOM − DGM1 crowns; each roof's colour from the orthophoto
+      const sh = await import("./sh.ts");
+      ndom = (await sh.rasterSampler("ndom1", box)).px;
+      await sh.colourRoofs(meshes as unknown as Parameters<typeof sh.colourRoofs>[0]);
+    }
   } else {
     // OSM outlines (fetch.ts osm-buildings.json): closed outer rings
     const outlines: OsmOutline[] = [], file = join(raw, "osm-buildings.json");
