@@ -732,7 +732,7 @@ async function exportSearch(areas: string[], heights: Heights, [bx0, by0, bx1, b
 }
 
 /** A data layer (Region `effects`.layers): which OSM objects it holds, how its pins look, from which zoom it shows. */
-const LAYERS: Array<{ id: string; title: string; icon: string; color: string; minZoom: number; match: (t: Record<string, string>) => string | undefined }> = [
+const LAYERS: Array<{ id: string; title: string; icon: string; color: string; minZoom: number; glow?: boolean; match: (t: Record<string, string>) => string | undefined }> = [
   { id: "bus", title: "Bus stops", icon: "🚌", color: "#2563eb", minZoom: 0.15, match: (t) => (t.highway === "bus_stop" ? "bus stop" : undefined) },
   { id: "shops", title: "Shops", icon: "🛍", color: "#db2777", minZoom: 0.2, match: (t) => t.shop && `${t.shop} shop` },
   { id: "food", title: "Food & drink", icon: "☕", color: "#ea580c", minZoom: 0.2, match: (t) => (/^(restaurant|cafe|fast_food|bar|pub|ice_cream|biergarten)$/.test(t.amenity ?? "") ? t.amenity : undefined) },
@@ -742,7 +742,7 @@ const LAYERS: Array<{ id: string; title: string; icon: string; color: string; mi
   { id: "education", title: "Schools & childcare", icon: "🎒", color: "#ca8a04", minZoom: 0.2, match: (t) => (/^(kindergarten|childcare|school|library|music_school|college)$/.test(t.amenity ?? "") ? t.amenity : undefined) },
   { id: "public", title: "Public services", icon: "🏛", color: "#0891b2", minZoom: 0.3, match: (t) => (/^(toilets|drinking_water|recycling|charging_station|bicycle_rental|parcel_locker|post_box|atm|townhall|police|fire_station|community_centre|place_of_worship)$/.test(t.amenity ?? "") ? (t.amenity === "recycling" && t["recycling:glass_bottles"] === "yes" ? "bottle bank" : t.amenity) : t.emergency === "defibrillator" ? "defibrillator" : undefined) },
   { id: "play", title: "Playgrounds", icon: "🛝", color: "#f59e0b", minZoom: 0.2, match: (t) => (t.leisure === "playground" ? "playground" : undefined) },
-  { id: "lamps", title: "Street lamps", icon: "💡", color: "#eab308", minZoom: 0.35, match: (t) => (t.highway === "street_lamp" ? "street lamp" : undefined) },
+  { id: "lamps", title: "Street lights at night", icon: "💡", color: "#eab308", minZoom: 0.1, glow: true, match: (t) => (t.highway === "street_lamp" ? "street lamp" : undefined) },
   { id: "benches", title: "Benches", icon: "🪑", color: "#8b5a2b", minZoom: 0.5, match: (t) => (t.amenity === "bench" ? (t.backrest === "yes" ? "bench with backrest" : "bench") : undefined) },
   { id: "bins", title: "Litter bins", icon: "🗑", color: "#4b5563", minZoom: 0.5, match: (t) => (t.amenity === "waste_basket" ? "litter bin" : undefined) },
 ];
@@ -752,7 +752,8 @@ const LAYERS: Array<{ id: string; title: string; icon: string; color: string; mi
  * pin each, from the region's OSM extract (FILTERS.layers) inside the areas; in regions with sources "sh" also the City
  * of Norderstedt's points (sh.ts cityPoints: its lamps, bins, containers, toilets, chargers, thatched buildings where
  * OSM lacks them) and its tree register.
- * data/layers: { attribution, layers: { id: { title, icon, color, minZoom, points: [lat, lon, label, detail][] } } }.
+ * data/layers: { attribution, layers: { id: { title, icon, color, minZoom, glow?, points: [lat, lon, label, detail][] } } };
+ * glow: drawn as lights at night instead of pins (the street lamps).
  */
 async function exportLayers(areas: string[]) {
   const extract = REGIONS[activeRegion()].osmExtract;
@@ -764,8 +765,8 @@ async function exportLayers(areas: string[]) {
   const cache = join(RAW, `layers-${activeRegion()}.json`), key = bbox.join(",");
   let osm = existsSync(cache) ? readJson(cache) : null;
   if (osm?.bbox !== key) writeFileSync(cache, JSON.stringify(osm = { bbox: key, ...(await localOsm(extract, bbox, FILTERS.layers)) }));
-  const out: Record<string, { title: string; icon: string; color: string; minZoom: number; points: Array<[number, number, string, string]> }> = {};
-  for (const l of LAYERS) out[l.id] = { title: l.title, icon: l.icon, color: l.color, minZoom: l.minZoom, points: [] };
+  const out: Record<string, { title: string; icon: string; color: string; minZoom: number; glow?: boolean; points: Array<[number, number, string, string]> }> = {};
+  for (const l of LAYERS) out[l.id] = { title: l.title, icon: l.icon, color: l.color, minZoom: l.minZoom, ...(l.glow ? { glow: true } : {}), points: [] };
   const words = (s: string) => s.replace(/_/g, " ").replace(/;/g, ", ");
   for (const el of osm.elements as Array<{ type: string; lat?: number; lon?: number; tags: Record<string, string>; geometry?: Array<{ lat: number; lon: number }>; members?: Array<{ geometry?: Array<{ lat: number; lon: number }> }> }>) {
     const g = el.type === "node" ? [{ lat: el.lat!, lon: el.lon! }] : el.geometry ?? (el.members ?? []).flatMap((m) => m.geometry ?? []);

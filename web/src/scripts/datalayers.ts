@@ -6,7 +6,8 @@
  */
 import { llhToPixel } from "../../../pipeline/src/camera.ts";
 
-interface Layer { title: string; icon: string; color: string; minZoom: number; points: Array<[number, number, string, string]> }
+/** glow: drawn as lights at night (the street lamps) instead of pins */
+interface Layer { title: string; icon: string; color: string; minZoom: number; glow?: boolean; points: Array<[number, number, string, string]> }
 type ToScreen = (x: number, y: number) => [number, number];
 /** OSM names and opening hours go into the panel and the card as text */
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -15,11 +16,14 @@ type Hit = { x: number; y: number; layer: Layer; p: [number, number, string, str
 export class DataLayers {
   private on = new Set<string>();
   private px: Record<string, Array<[number, number, string, string]>> = {};
+  /** glow layers: each lamp's head, 7 m over the ground, in art px */
+  private heads: Record<string, Array<[number, number]>> = {};
   private hits: Hit[] = [];
   private card: HTMLDivElement;
   constructor(private data: { attribution: string; layers: Record<string, Layer> }, groundH: number, canvas: HTMLCanvasElement) {
     for (const [id, l] of Object.entries(data.layers)) {
       this.px[id] = l.points.map(([lat, lon, a, b]) => { const [x, y] = llhToPixel(lat, lon, groundH); return [x, y, a, b]; });
+      if (l.glow) this.heads[id] = l.points.map(([lat, lon]) => llhToPixel(lat, lon, groundH + 7) as [number, number]);
       if ((new URLSearchParams(location.search).get("layers") || "bus,shops,food").split(",").includes(id)) this.on.add(id);
     }
     // the switches
@@ -57,14 +61,41 @@ export class DataLayers {
     document.getElementById("map")!.appendChild(this.card);
     canvas.parentElement!.addEventListener("click", (e) => this.click(e as MouseEvent));
   }
-  /** after the map's own overlay: a pin per point of each switched-on layer, from its zoom on */
+  /**
+   * after the map's own overlay: glow layers as night (the map dimmed to dusk, each lamp a warm pool of light on the
+   * ground, flattened by the view's 45°, and a bright head on its mast), then a pin per point of the other layers
+   */
   draw(ctx: CanvasRenderingContext2D, toScreen: ToScreen, zoom: number, dpr: number, w: number, h: number) {
     this.hits.length = 0;
+    const night = [...this.on].filter((id) => this.data.layers[id].glow && zoom >= this.data.layers[id].minZoom);
+    if (night.length) {
+      ctx.save();
+      ctx.fillStyle = "rgba(10, 16, 44, 0.62)";
+      ctx.fillRect(0, 0, w, h);
+      ctx.globalCompositeOperation = "lighter";
+      const m = 4 * zoom * dpr, R = 11 * m, r = Math.max(1.2 * dpr, 0.9 * m); // screen px per metre (0.25 m art px)
+      for (const id of night) for (const [i, p] of this.px[id].entries()) {
+        const [sx, sy] = toScreen(p[0], p[1]);
+        if (sx < -R || sy < -R || sx > w + R || sy > h + R) continue;
+        ctx.save();
+        ctx.translate(sx, sy); ctx.scale(1, Math.SQRT1_2);
+        const g = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
+        g.addColorStop(0, "rgba(255, 196, 120, 0.42)"); g.addColorStop(0.45, "rgba(255, 168, 88, 0.16)"); g.addColorStop(1, "rgba(255, 150, 80, 0)");
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, 0, 2 * Math.PI); ctx.fill();
+        ctx.restore();
+        const [hx, hy] = toScreen(...this.heads[id][i]);
+        const c = ctx.createRadialGradient(hx, hy, 0, hx, hy, r * 3);
+        c.addColorStop(0, "rgba(255, 244, 214, 0.95)"); c.addColorStop(0.35, "rgba(255, 210, 140, 0.5)"); c.addColorStop(1, "rgba(255, 190, 110, 0)");
+        ctx.fillStyle = c; ctx.beginPath(); ctx.arc(hx, hy, r * 3, 0, 2 * Math.PI); ctx.fill();
+        this.hits.push({ x: hx / dpr, y: hy / dpr, layer: this.data.layers[id], p: p as [number, number, string, string] });
+      }
+      ctx.restore();
+    }
     ctx.save();
     ctx.font = `${12 * dpr}px system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     for (const id of this.on) {
       const l = this.data.layers[id];
-      if (zoom < l.minZoom) continue;
+      if (zoom < l.minZoom || l.glow) continue;
       const r = Math.max(6, Math.min(11, 9 * Math.sqrt(zoom))) * dpr;
       for (const p of this.px[id]) {
         const [sx, sy] = toScreen(p[0], p[1]);
