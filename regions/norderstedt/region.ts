@@ -50,6 +50,7 @@ export default defineRegion({
       "Map data © OpenStreetMap contributors",
       "© GeoBasis-DE/LVermGeo SH, dl-de/by-2-0 (LoD2, DGM1, bDOM, DOP20)",
       "ALKIS: © GeoBasis-DE/LVermGeo SH/CC BY 4.0",
+      "Trees: Stadt Norderstedt, dl-de/zero-2-0",
     ],
     geoidM: 39.5, // EGM2008 around Hamburg
     groundH: 69, // ~30 m a.s.l. + geoid
@@ -72,10 +73,12 @@ export default defineRegion({
     sources: [
       OSM,
       { text: "© GeoBasis-DE/LVermGeo SH, dl-de/by-2-0 (verändert)", href: "https://geodaten.schleswig-holstein.de/gaialight-sh/_apps/dladownload/" },
+      { text: "Stadt Norderstedt: Bäume, dl-de/zero-2-0", href: "https://opendata.schleswig-holstein.de/dataset/baume1" },
     ],
     credits: [
       `© <a href="https://geodaten.schleswig-holstein.de/gaialight-sh/_apps/dladownload/">GeoBasis-DE/LVermGeo SH</a>, <a href="https://www.govdata.de/dl-de/by-2-0">dl-de/by-2-0</a> (LoD2, DGM1, bDOM, DOP20; verändert)`,
       `ALKIS: © <a href="https://www.schleswig-holstein.de/DE/landesregierung/ministerien-behoerden/LVERMGEOSH/">GeoBasis-DE/LVermGeo SH</a>/<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> (verändert)`,
+      `Bäume: <a href="https://opendata.schleswig-holstein.de/dataset/baume1">Stadt Norderstedt</a>, <a href="https://www.govdata.de/dl-de/zero-2-0">dl-de/zero-2-0</a>`,
     ],
   },
 });

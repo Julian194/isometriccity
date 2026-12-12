@@ -178,6 +178,56 @@ export function* lod2Files(bbox: number[]): Generator<{ name: string; xml: strin
 
 export { fromUtm, toUtm };
 
+// ---- the City of Norderstedt's tree register (Baumkataster) ------------------------------------------------------
+/**
+ * Trees on city land, each with its species (German name), height and crown diameter (m): the register of April 2021
+ * on the state's open-data portal (Datenlizenz Deutschland – Zero 2.0; 30,176 trees, UTM32). The city's live WFS
+ * (geoservice.norderstedt.de, updated 2026) doesn't answer from outside its network. Kept as data/raw/sh/trees-norderstedt.csv.
+ */
+const TREES = join(DIR, "trees-norderstedt.csv");
+const TREES_URL = "https://opendata.schleswig-holstein.de/dataset/1b8a9db8-430c-45e6-ae7b-e12a6a8fa8d0/resource/07de8283-da37-44c0-9591-6885464c370b/download/07_baume.csv";
+
+export async function downloadTrees() {
+  if (existsSync(TREES)) return;
+  mkdirSync(DIR, { recursive: true });
+  const buf = await get(TREES_URL);
+  if (!buf.toString("utf8", 0, 40).includes("BAUMART")) throw new Error("Norderstedt tree register: not the expected CSV");
+  writeFileSync(`${TREES}.tmp`, buf);
+  renameSync(`${TREES}.tmp`, TREES);
+  console.log(`  sh tree register: ${buf.toString("utf8").split("\n").length - 2} trees`);
+}
+
+/** The register's German names -> the genus whose shape the renderer draws (greenery.ts GENUS), first match wins;
+ *  genera it has no shape for take the nearest one (alder a hornbeam, rowan a cherry, hawthorn a fruit tree). */
+const GERMAN: Array<[RegExp, string]> = [
+  [/hainbuche|weißbuche|baumhasel|erle|kuchenbaum/, "carpinus"], [/platane/, "platanus"], [/rosskastanie/, "aesculus"],
+  [/esskastanie/, "castanea"], [/buche/, "fagus"], [/eiche/, "quercus"], [/birke/, "betula"],
+  [/felsenbirne|weißdorn|rotdorn|apfel/, "malus"], [/birne/, "pyrus"], [/eberesche|mehlbeere|oxelbeere|kirsch|pflaume|schlehe/, "prunus"],
+  [/ahorn|amberbaum/, "acer"], [/linde/, "tilia"], [/esche/, "fraxinus"], [/ulme/, "ulmus"], [/pappel/, "populus"],
+  [/weide/, "salix"], [/robinie|akazie/, "robinia"], [/gleditschie/, "gleditsia"], [/tulpenbaum/, "liriodendron"],
+  [/walnuss/, "fagus"], [/föhre|kiefer/, "pinus"], [/lärche/, "larix"], [/rottanne|fichte|douglasie|hemlock|tanne/, "picea"],
+  [/lebensbaum|eibe|wacholder|zypresse/, "thuja"], [/ginkgo/, "ginkgo"],
+];
+const genusOf = (name: string) => { const s = name.toLowerCase(); return GERMAN.find(([re]) => re.test(s))?.[1]; };
+
+/** The register's trees in a bbox [s, w, n, e], as OSM-like tags (genus, height, diameter_crown: greenery.ts osmTreeCrown). */
+export function registerTrees([s, w, n, e]: number[]): Array<{ lon: number; lat: number; tags: Record<string, string> }> {
+  if (!existsSync(TREES)) throw new Error("run: npm run fetch (Norderstedt tree register missing)");
+  const out: Array<{ lon: number; lat: number; tags: Record<string, string> }> = [];
+  for (const line of readFileSync(TREES, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/).slice(1)) {
+    const f = line.split(";");
+    if (f.length < 9) continue;
+    const [lat, lon] = fromUtm(Number(f[7]), Number(f[8]));
+    if (!(lat >= s && lat <= n && lon >= w && lon <= e)) continue;
+    const tags: Record<string, string> = { natural: "tree" }, g = genusOf(f[1]), h = Number(f[5]), d = Number(f[4]);
+    if (g) tags.genus = g;
+    if (h > 2) tags.height = String(h);
+    if (d > 1) tags.diameter_crown = String(d);
+    out.push({ lon, lat, tags });
+  }
+  return out;
+}
+
 // ---- ALKIS parcels: the property lines the gardens follow (preset gardens, ground.ts → gardens.ts) ----------------
 /** The ALKIS-vereinfacht WFS of LVermGeo SH (CC BY 4.0, "© GeoBasis-DE/LVermGeo SH/CC BY 4.0"; no owner data):
  *  a municipality's parcels in one GML document by its AGS (stored query GetFlstByGemeinde). */

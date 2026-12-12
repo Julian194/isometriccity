@@ -377,6 +377,19 @@ if (region.sources === "bxl") {
     (inventoryGrid.get(k) ?? inventoryGrid.set(k, []).get(k)!).push(p);
   }
 }
+/**
+ * sh: the city's tree register (sh.ts registerTrees). The surface model's crowns keep their measured size and take
+ * the species of the register tree they cover; register trees no crown covers (young, or planted since the flight)
+ * join the inventory above with their recorded size.
+ */
+const register: Array<{ p: P2; crown: ReturnType<typeof osmTreeCrown> }> = [], registered = new Set<number>();
+if (region.sources === "sh") {
+  const m = 0.002, { registerTrees } = await import("./sh.ts");
+  for (const tr of registerTrees([bbox[0] - m, bbox[1] - m, bbox[2] + m, bbox[3] + m])) {
+    const q = toEnu(tr.lon, tr.lat), p: P2 = [q[0], q[1]];
+    register.push({ p, crown: osmTreeCrown(tr.tags, p[0], p[1]) });
+  }
+}
 const inInventory = (p: P2) => {
   for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++)
     if (inventoryGrid.get(`${Math.floor(p[0] / 10) + dx}_${Math.floor(p[1] / 10) + dy}`)?.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3)) return true;
@@ -687,7 +700,26 @@ if (LOD2) {
     if (region.sources === "lgl" && (c.r < 2.5 || c.h > 5 * c.r) && onRoadway([p[0], p[1]])) { poles++; continue; }
     // there, cranes and masts are tall and slim: a tree is wide for its height and under ~25 m
     if ((c.r < 4 || c.h < 8 || (region.sources === "lgl" && (c.h > 25 || c.h > 6 * c.r))) && noTrees.some(({ r, b }) => p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3] && inside([p[0], p[1]], r))) { masked++; continue; }
-    trees.push([p[0], p[1], c.r, Math.max(c.r * 0.6 + 1, c.h - c.r * 0.85)]);
+    const crown: [number, number, number, number, number?] = [p[0], p[1], c.r, Math.max(c.r * 0.6 + 1, c.h - c.r * 0.85)];
+    if (register.length) { // sh: the species of the nearest register tree under this crown; those under it are this tree
+      const R = Math.max(2.5, c.r);
+      let best = -1, bd = R;
+      for (const [j, t] of register.entries()) {
+        const dx = t.p[0] - p[0], dy = t.p[1] - p[1];
+        if (Math.abs(dx) > R || Math.abs(dy) > R) continue;
+        const d = Math.hypot(dx, dy);
+        if (d > R) continue;
+        registered.add(j);
+        if (d < bd) { bd = d; best = j; }
+      }
+      if (best >= 0) crown.push(register[best].crown[4]);
+    }
+    trees.push(crown);
+  }
+  if (register.length) {
+    const before = inventory.length;
+    for (const [j, t] of register.entries()) if (!registered.has(j)) { inventory.push(t.p); inventoryCrowns.push(t.crown); }
+    console.log(`  tree register: ${register.length} trees, ${registered.size} under surface-model crowns (their species), ${inventory.length - before} added`);
   }
   // preset bushes: the low surface model where the photo is green, off buildings and crowns (gugik.ts bushes)
   if (SOURCE.bushes && STYLED && styleOf(region.style).bushes) {
@@ -1145,7 +1177,7 @@ for (const f of can.features) {
 if (inventory.length) {
   pushAll(trees, inventoryCrowns);
   pushAll(mappedTrees, inventory);
-  console.log(`  bxl street trees: ${inventory.length}`);
+  console.log(`  ${region.sources === "bxl" ? "bxl street trees" : "register trees"}: ${inventory.length}`);
 }
 if (OSM_MESH) {
   // natural=tree_row is in neither osm.json nor ground.json: cut once from the region's extract
