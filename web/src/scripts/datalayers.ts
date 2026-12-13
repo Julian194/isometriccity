@@ -82,7 +82,7 @@ export class DataLayers {
     const panel = document.createElement("div");
     panel.id = "datalayers";
     panel.style.cssText = "position:absolute;left:12px;top:12px;z-index:20;background:rgba(255,255,255,.94);border-radius:10px;padding:8px 10px;font:13px system-ui,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.2);color:#1f2937";
-    panel.innerHTML = `<div style="font-weight:600;margin-bottom:4px">Layers</div>` + Object.entries(data.layers).map(([id, l]) =>
+    panel.innerHTML = `<div style="font-weight:600;margin-bottom:4px">Layers</div>` + Object.entries(data.layers).filter(([, l]) => l.points.length).map(([id, l]) => // none on the map: no switch
       `<label style="display:flex;gap:6px;align-items:center;cursor:pointer;padding:2px 0"><input type="checkbox" data-id="${id}" ${this.on.has(id) ? "checked" : ""}>${l.icon} ${esc(l.title)} <span style="color:#9ca3af">${l.points.length}</span></label>`).join("")
       + `<div style="color:#9ca3af;font-size:11px;margin-top:4px;max-width:200px">${esc(data.attribution)}</div>`;
     panel.addEventListener("change", (e) => { const t = e.target as HTMLInputElement; if (t.checked) this.on.add(t.dataset.id!); else this.on.delete(t.dataset.id!); });

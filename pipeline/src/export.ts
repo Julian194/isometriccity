@@ -745,6 +745,9 @@ const LAYERS: Array<{ id: string; title: string; icon: string; color: string; mi
   { id: "lamps", title: "Street lights at night", icon: "💡", color: "#eab308", minZoom: 0.1, glow: true, match: (t) => (t.highway === "street_lamp" ? "street lamp" : undefined) },
   { id: "benches", title: "Benches", icon: "🪑", color: "#8b5a2b", minZoom: 0.5, match: (t) => (t.amenity === "bench" ? (t.backrest === "yes" ? "bench with backrest" : "bench") : undefined) },
   { id: "bins", title: "Litter bins", icon: "🗑", color: "#4b5563", minZoom: 0.5, match: (t) => (t.amenity === "waste_basket" ? "litter bin" : undefined) },
+  { id: "art", title: "Public art", icon: "🗿", color: "#9333ea", minZoom: 0.15, match: (t) => (t.tourism === "artwork" ? (t.artwork_type ? `${t.artwork_type}` : "artwork") : undefined) },
+  // the city's roadworks only (Norderstedt): OSM maps few, and they change weekly
+  { id: "roadworks", title: "Roadworks", icon: "🚧", color: "#f97316", minZoom: 0.15, match: () => undefined },
 ];
 
 /**
@@ -761,8 +764,8 @@ async function exportLayers(areas: string[]) {
   const boxes = areas.map((a) => AREAS[a].bbox);
   const bbox = [Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1])), Math.max(...boxes.map((b) => b[2])), Math.max(...boxes.map((b) => b[3]))];
   const inAreas = (lat: number, lon: number) => boxes.some(([s, w, n, e]) => lat >= s && lat <= n && lon >= w && lon <= e);
-  // cached for the areas' joint bbox, as the search index's
-  const cache = join(RAW, `layers-${activeRegion()}.json`), key = bbox.join(",");
+  // cached for the areas' joint bbox and the filter (a changed filter reads the extract again)
+  const cache = join(RAW, `layers-${activeRegion()}.json`), key = `${bbox.join(",")} ${FILTERS.layers}`;
   let osm = existsSync(cache) ? readJson(cache) : null;
   if (osm?.bbox !== key) writeFileSync(cache, JSON.stringify(osm = { bbox: key, ...(await localOsm(extract, bbox, FILTERS.layers)) }));
   const out: Record<string, { title: string; icon: string; color: string; minZoom: number; glow?: boolean; points: Array<[number, number, string, string]> }> = {};
@@ -797,11 +800,22 @@ async function exportLayers(areas: string[]) {
       return n;
     };
     const at = (p: Record<string, unknown>) => String(p.anschrift ?? "");
-    const city = add(C.lamps, "lamps", () => ["Street lamp", "Stadt Norderstedt"]) + add(C.bins, "bins", (p) => ["Litter bin", String(p.lage ?? "")])
+    const points = add(C.lamps, "lamps", () => ["Street lamp", "Stadt Norderstedt"]) + add(C.bins, "bins", (p) => ["Litter bin", String(p.lage ?? "")])
       + add(C.dogBags, "public", () => ["Dog-bag dispenser", ""]) + add(C.glass, "public", (p) => ["Bottle bank", at(p)])
       + add(C.clothes, "public", (p) => ["Clothes bank", at(p)]) + add(C.toilets, "public", (p) => [String(p.bezeich ?? "Toilets"), at(p)])
       + add(C.charging, "public", (p) => ["Charging station", [p.bezeich, at(p)].filter(Boolean).join(" · ")])
-      + add(C.thatch, "public", (p) => ["Thatched building", at(p)]);
+      + add(C.thatch, "public", (p) => ["Thatched building", at(p)])
+      + add(C.art, "art", (p) => [String(p.gegenstand ?? "Artwork"), [p.kuenstlerin, p.standort, /nicht abschließend geprüft/.test(String(p.bemerk1 ?? "")) && "place approximate"].filter(Boolean).join(" · ")]);
+    // roadworks running or planned on the day of the export (their no-parking orders left out), with their dates
+    const day = (d: unknown) => { const m = /^(\d\d)\.(\d\d)\.(\d{4})$/.exec(String(d ?? "")); return m ? `${m[3]}-${m[2]}-${m[1]}` : ""; };
+    const today = new Date().toISOString().slice(0, 10);
+    for (const { lat, lon, p } of cityPoints(C.roadworks, bbox)) {
+      if (!inAreas(lat, lon) || !/^Baustelle/.test(String(p.Mass_Art)) || p.Status === "beendet" || (day(p.Ende) && day(p.Ende) < today)) continue;
+      const where = [p.Strasse, [p.Hnr_1, p.Hnr_2].filter(Boolean).join("–")].filter(Boolean).join(" ");
+      out.roadworks.points.push([Math.round(lat * 1e6) / 1e6, Math.round(lon * 1e6) / 1e6, `Roadworks${where ? `, ${where}` : ""}`,
+        [p.Sbod_Art_Arb, `${p.Status === "geplant" ? "planned " : ""}${p.Beginn} – ${p.Ende || "open"}`].filter(Boolean).join(" · ")]);
+    }
+    const city = points + out.roadworks.points.length;
     const trees = registerTrees(bbox).filter((t) => inAreas(t.lat, t.lon));
     if (trees.length) out.trees = { title: "Trees (city register)", icon: "🌳", color: "#15803d", minZoom: 0.5, points: trees.map((t) => [
       Math.round(t.lat * 1e6) / 1e6, Math.round(t.lon * 1e6) / 1e6, t.tags["species:de"] || "Baum",

@@ -16,7 +16,7 @@
  * file, EPSG:25832 polygons); those are fetched once and kept. Downloads go to data/raw/sh/<product>/, decoded 1 km
  * rasters to data/raw/sh/<product>/<e>_<n>.f32.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { get as httpsGet } from "node:https";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
@@ -249,13 +249,14 @@ export function registerTrees([s, w, n, e]: number[]): Array<{ lon: number; lat:
 /**
  * Point layers of the city's WFS (geoservice.norderstedt.de, EPSG:25832), each kept whole in
  * data/raw/sh/city/<ns>_<layer>.json with `from`: where it came from. The server doesn't answer from outside the city's
- * network (December 2026); its GeoJSON downloads saved by the Internet Archive (web.archive.org, July and August 2026)
- * stand in, the snapshot nearest today.
+ * network for weeks (it answers again since December 2026); its GeoJSON downloads saved by the Internet Archive
+ * (web.archive.org, July and August 2026) stand in then, the snapshot nearest today. The roadworks change weekly: a copy
+ * older than a week is fetched again.
  */
 export const CITY_LAYERS = {
   trees: "gru:gruen_baum", lamps: "vkr:beleuchtung", bins: "eso:papierkorb", dogBags: "eso:hundebeutel",
   glass: "pub:glascontainer", clothes: "pub:altkleidercontainer", thatch: "pub:Reetdach", toilets: "pub:WC",
-  charging: "pub:eLadestation",
+  charging: "pub:eLadestation", art: "pub:kunstir", roadworks: "vms:stvkinfoweb",
 } as const;
 const CITY = "https://geoservice.norderstedt.de/geoserver";
 const cityFile = (type: string) => join(DIR, "city", `${type.replace(":", "_")}.json`);
@@ -289,7 +290,7 @@ function archiveGet(url: string, timeout: number, hops = 5): Promise<{ status: n
  */
 export async function downloadCity(type: string) {
   const file = cityFile(type);
-  if (existsSync(file)) return;
+  if (existsSync(file) && (type !== CITY_LAYERS.roadworks || Date.now() - statSync(file).mtimeMs < 7 * 864e5)) return;
   const url = `${CITY}/${type.split(":")[0]}/ows?service=WFS&version=1.0.0&request=GetFeature&typeName=${type}&outputFormat=application/json`;
   const today = new Date().toISOString().slice(0, 10).replace(/-/g, "");
   const archive = `https://web.archive.org/web/${today}id_/${url}`;

@@ -145,7 +145,7 @@ export const FILTERS = {
     || /^(church|chapel|cathedral|castle|palace)$/.test(t.building ?? ""))) as OsmFilter,
   /** the data layers' points (export.ts exportLayers, effects.layers): public transport, shops, food, sport, health,
    *  businesses, schools, public amenities, playgrounds, lamps, benches and bins */
-  layers: ((_type, t) => !!t.shop || !!t.office || !!t.craft || !!t.healthcare || t.emergency === "defibrillator"
+  layers: ((_type, t) => !!t.shop || !!t.office || !!t.craft || !!t.healthcare || t.emergency === "defibrillator" || t.tourism === "artwork"
     || /^(bus_stop|street_lamp)$/.test(t.highway ?? "") || /^(playground|fitness_centre|sports_centre|sports_hall|swimming_pool|fitness_station|ice_rink)$/.test(t.leisure ?? "")
     || /^(restaurant|cafe|fast_food|bar|pub|ice_cream|biergarten|pharmacy|doctors|dentist|clinic|hospital|veterinary|bank|atm|post_office|post_box|parcel_locker|kindergarten|childcare|school|library|music_school|college|toilets|drinking_water|recycling|charging_station|bicycle_rental|townhall|police|fire_station|community_centre|place_of_worship|bench|waste_basket|dojo)$/.test(t.amenity ?? "")) as OsmFilter,
   /** the salt mine's shafts, its outline and the underground reserve (mine.ts) */
