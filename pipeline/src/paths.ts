@@ -22,8 +22,13 @@ export const WEB_CACHE = process.env.WEB_CACHE || join(DATA, "web"); // override
 export const WEB_STATE = join(DATA, "web-state");
 // optional local settings (.env at the repo root, never committed; see .env.example)
 if (existsSync(join(ROOT, ".env"))) process.loadEnvFile(join(ROOT, ".env"));
-/** Chromium/Chrome for the renderer and the test scripts, and its launch flags (GPU backend etc.). */
-export const CHROME = process.env.CHROME_PATH || "/usr/bin/chromium";
+/**
+ * Chromium/Chrome for the renderer and the test scripts (CHROME_PATH, else the first of the usual Linux installs: a
+ * machine with only Google Chrome needs no setting), and its launch flags (GPU backend etc.).
+ */
+export const CHROME = process.env.CHROME_PATH
+  || ["/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/google-chrome-stable", "/usr/bin/google-chrome"].find((p) => existsSync(p))
+  || "/usr/bin/chromium";
 /**
  * The running site the test/film scripts open: their URL argument, else SITE_URL, else the dev server that is
  * running now (web/astro.config.mjs writes its URL to data/dev-server.json on start).

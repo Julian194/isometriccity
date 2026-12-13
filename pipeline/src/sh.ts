@@ -17,6 +17,7 @@
  * rasters to data/raw/sh/<product>/<e>_<n>.f32.
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { get as httpsGet } from "node:https";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import sharp from "sharp";
@@ -248,8 +249,8 @@ export function registerTrees([s, w, n, e]: number[]): Array<{ lon: number; lat:
 /**
  * Point layers of the city's WFS (geoservice.norderstedt.de, EPSG:25832), each kept whole in
  * data/raw/sh/city/<ns>_<layer>.json with `from`: where it came from. The server doesn't answer from outside the city's
- * network (December 2026); its GeoJSON downloads saved by the Internet Archive (web.archive.org, July 2026, the street
- * lights October 2025) stand in, the snapshot nearest today.
+ * network (December 2026); its GeoJSON downloads saved by the Internet Archive (web.archive.org, July and August 2026)
+ * stand in, the snapshot nearest today.
  */
 export const CITY_LAYERS = {
   trees: "gru:gruen_baum", lamps: "vkr:beleuchtung", bins: "eso:papierkorb", dogBags: "eso:hundebeutel",
@@ -259,19 +260,46 @@ export const CITY_LAYERS = {
 const CITY = "https://geoservice.norderstedt.de/geoserver";
 const cityFile = (type: string) => join(DIR, "city", `${type.replace(":", "_")}.json`);
 
-/** Download a layer of the city's WFS (live, else its newest archived copy); skips one already there, never throws. */
+/**
+ * GET with node:https, following redirects. The Internet Archive answers Node's fetch (undici) with HTTP 429 every time,
+ * whatever its headers, while node:https and curl get the file (December 2026).
+ */
+function archiveGet(url: string, timeout: number, hops = 5): Promise<{ status: number; url: string; body: Buffer }> {
+  return new Promise((resolve, reject) => {
+    const req = httpsGet(url, { headers: UA, timeout }, (r) => {
+      const to = r.headers.location;
+      if (r.statusCode && r.statusCode >= 300 && r.statusCode < 400 && to && hops > 0) {
+        r.resume();
+        archiveGet(new URL(to, url).href, timeout, hops - 1).then(resolve, reject);
+        return;
+      }
+      const parts: Buffer[] = [];
+      r.on("data", (b: Buffer) => parts.push(b));
+      r.on("end", () => resolve({ status: r.statusCode ?? 0, url, body: Buffer.concat(parts) }));
+      r.on("error", reject);
+    });
+    req.on("timeout", () => req.destroy(new Error(`timed out after ${timeout / 1000} s`)));
+    req.on("error", reject);
+  });
+}
+
+/**
+ * Download a layer of the city's WFS (live, else its newest archived copy); skips one already there. Throws when
+ * neither can be had: without it the map would quietly lose the city's lamps, bins or trees.
+ */
 export async function downloadCity(type: string) {
   const file = cityFile(type);
   if (existsSync(file)) return;
   const url = `${CITY}/${type.split(":")[0]}/ows?service=WFS&version=1.0.0&request=GetFeature&typeName=${type}&outputFormat=application/json`;
   const today = new Date().toISOString().slice(0, 10).replace(/-/g, "");
   const archive = `https://web.archive.org/web/${today}id_/${url}`;
+  const errors: string[] = [];
   for (const [src, timeout] of [[url, 20_000], [archive, 120_000], [archive, 120_000], [archive, 120_000]] as const) {
     try {
-      const r = await fetch(src, { headers: UA, signal: AbortSignal.timeout(timeout) });
+      const r = await archiveGet(src, timeout);
       if (r.status === 429) { await new Promise((res) => setTimeout(res, 60_000)); throw new Error("HTTP 429, rate limited"); } // the archive's limit: wait a minute
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const j = await r.json();
+      if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
+      const j = JSON.parse(r.body.toString("utf8"));
       if (!Array.isArray(j.features)) throw new Error("no features");
       const from = src === url ? "live" : `web.archive.org ${/\/web\/(\d{8})/.exec(r.url)?.[1] ?? "?"}`;
       mkdirSync(join(DIR, "city"), { recursive: true });
@@ -280,9 +308,11 @@ export async function downloadCity(type: string) {
       console.log(`  sh city ${type}: ${j.features.length} (${from})`);
       return;
     } catch (err) {
-      console.log(`  sh city ${type}: ${src === url ? "live server" : "archive"} not available (${(err as Error).message})`);
+      errors.push(`${src === url ? "live server" : "archive"}: ${(err as Error).message}`);
+      console.log(`  sh city ${type}: ${errors.at(-1)}`);
     }
   }
+  throw new Error(`sh city ${type}: no copy to be had (${errors.join("; ")}). Put the layer's GeoJSON in ${file} as { from, features } by hand, or try again later`);
 }
 
 /** A downloaded city layer's points in a bbox [s, w, n, e], with their properties ([] when it isn't there). */

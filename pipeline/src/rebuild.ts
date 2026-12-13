@@ -48,7 +48,10 @@ const canary = opt("canary") ?? areas[0];
 if (!areas.includes(canary)) throw new Error(`--canary ${canary} is not one of the areas being rebuilt`);
 const order = [canary, ...areas.filter((a) => a !== canary)];
 
-/** the region's areas for export: production's world.json order, else the cache's; new ones after */
+/**
+ * the region's areas for export: production's world.json order, else the cache's; new ones after, once rendered (the
+ * canary of a first build exports alone). Areas already on the map stay listed: export fails if one is missing.
+ */
 const published: unknown = await fetch(`${HOSTING.origin}/regions/${region}/data/world.json?t=${Date.now()}`)
   .then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
@@ -58,11 +61,12 @@ function exportList(): string[] {
     if (typeof f === "string" && !existsSync(f)) continue;
     const raw: unknown = (typeof f === "string" ? JSON.parse(readFileSync(f, "utf8")) : (f as { areas?: unknown } | null))?.areas;
     const listed = Array.isArray(raw) ? raw.map((a) => (typeof a === "string" ? a : a?.id)).filter((a): a is string => typeof a === "string") : [];
-    if (listed.length) return [...listed.filter((a) => regionAreas.includes(a)), ...regionAreas.filter((a) => !listed.includes(a))];
+    if (listed.length) return [...listed.filter((a) => regionAreas.includes(a)), ...regionAreas.filter((a) => !listed.includes(a) && rendered(a))];
   }
   console.warn(`  no world.json with an area list for ${region}: exporting in areas.ts order`);
-  return regionAreas;
+  return regionAreas.filter(rendered);
 }
+const rendered = (a: string) => existsSync(join(DERIVED, a, "manifest.json"));
 
 const now = new Date(), pad = (n: number) => String(n).padStart(2, "0");
 const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`; // local time
